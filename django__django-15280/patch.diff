@@ -1,0 +1,13 @@
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+index fb6639793a..3d9d51a3d0 100644
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -1906,6 +1906,8 @@ def prefetch_one_level(instances, prefetcher, lookup, level):
+         # instance, so we access an internal instead of using public interface
+         # for performance reasons.
+         rel_qs._prefetch_related_lookups = ()
++        # Clear known related objects to avoid interference with deferred fields.
++        rel_qs._known_related_objects = {}
+ 
+     all_related_objects = list(rel_qs)
+ 

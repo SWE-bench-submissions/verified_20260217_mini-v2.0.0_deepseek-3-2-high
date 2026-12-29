@@ -1,0 +1,59 @@
+diff --git a/astropy/wcs/wcsapi/wrappers/sliced_wcs.py b/astropy/wcs/wcsapi/wrappers/sliced_wcs.py
+index d7605b078..669858daa 100644
+--- a/astropy/wcs/wcsapi/wrappers/sliced_wcs.py
++++ b/astropy/wcs/wcsapi/wrappers/sliced_wcs.py
+@@ -246,12 +246,45 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
+         world_arrays = tuple(map(np.asanyarray, world_arrays))
+         world_arrays_new = []
+         iworld_curr = -1
++        dropped_world = [i for i in range(self._wcs.world_n_dim) if i not in self._world_keep]
++        if dropped_world:
++            # Compute world coordinates for dropped dimensions
++            # Determine pixel coordinates for forward evaluation
++            # Use zero for kept pixel dimensions, slice values for dropped pixel dimensions
++            pixel_input = []
++            for ipix in range(self._wcs.pixel_n_dim):
++                slc = self._slices_pixel[ipix]
++                if isinstance(slc, numbers.Integral):
++                    pixel_input.append(slc)
++                elif isinstance(slc, slice) and slc.start is not None:
++                    pixel_input.append(slc.start)
++                else:
++                    # kept pixel dimension, set to 0 (value doesn't matter)
++                    pixel_input.append(0)
++            # Evaluate forward transformation for all world dimensions
++            world_all = self._wcs.pixel_to_world_values(*pixel_input)
++            # Build mapping from world index to world coordinate (scalar or array)
++            world_map = {}
++            for iworld in range(self._wcs.world_n_dim):
++                world_map[iworld] = world_all[iworld]
++            # Check for dropped world dimensions that correlate with kept pixel dimensions
++            axis_corr = self._wcs.axis_correlation_matrix
++            for iworld in dropped_world:
++                correlated_pixel = np.where(axis_corr[iworld])[0]
++                if any(p in self._pixel_keep for p in correlated_pixel):
++                    raise NotImplementedError(
++                        "World dimension {} has been dropped but correlates with kept pixel dimensions. "
++                        "This case is not yet supported.".format(iworld))
++        else:
++            world_map = {}
++
+         for iworld in range(self._wcs.world_n_dim):
+             if iworld in self._world_keep:
+                 iworld_curr += 1
+                 world_arrays_new.append(world_arrays[iworld_curr])
+             else:
+-                world_arrays_new.append(1.)
++                # world_map is guaranteed to exist because dropped_world is non-empty
++                world_arrays_new.append(world_map[iworld])
+ 
+         world_arrays_new = np.broadcast_arrays(*world_arrays_new)
+         pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
+@@ -267,7 +300,6 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
+         if self.pixel_n_dim == 1 and self._wcs.pixel_n_dim > 1:
+             pixel = pixel[0]
+         return pixel
+-
+     @property
+     def world_axis_object_components(self):
+         return [self._wcs.world_axis_object_components[idx] for idx in self._world_keep]

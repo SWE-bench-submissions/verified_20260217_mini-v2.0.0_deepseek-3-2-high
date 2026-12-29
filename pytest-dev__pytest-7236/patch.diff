@@ -1,0 +1,62 @@
+diff --git a/src/_pytest/assertion/rewrite.py b/src/_pytest/assertion/rewrite.py
+index ecec2aa3d..4995dcc62 100644
+--- a/src/_pytest/assertion/rewrite.py
++++ b/src/_pytest/assertion/rewrite.py
+@@ -625,6 +625,17 @@ class AssertionRewriter(ast.NodeVisitor):
+     def _assert_expr_to_lineno(self):
+         return _get_assertion_exprs(self.source)
+ 
++    @staticmethod
++    def _make_alias(name, asname):
++        """Create an ast.alias with appropriate fields for the Python version."""
++        import ast
++        try:
++            # Python 3.11+ requires lineno and col_offset
++            return ast.alias(name, asname, lineno=0, col_offset=0)
++        except TypeError:
++            # Older Python versions don't accept these arguments
++            return ast.alias(name, asname)
++
+     def run(self, mod: ast.Module) -> None:
+         """Find all assert statements in *mod* and rewrite them."""
+         if not mod.body:
+@@ -633,8 +644,8 @@ class AssertionRewriter(ast.NodeVisitor):
+         # Insert some special imports at the top of the module but after any
+         # docstrings and __future__ imports.
+         aliases = [
+-            ast.alias("builtins", "@py_builtins"),
+-            ast.alias("_pytest.assertion.rewrite", "@pytest_ar"),
++            self._make_alias("builtins", "@py_builtins"),
++            self._make_alias("_pytest.assertion.rewrite", "@pytest_ar"),
+         ]
+         doc = getattr(mod, "docstring", None)
+         expect_docstring = doc is None
+diff --git a/src/_pytest/unittest.py b/src/_pytest/unittest.py
+index 773f545af..1d315b538 100644
+--- a/src/_pytest/unittest.py
++++ b/src/_pytest/unittest.py
+@@ -92,6 +92,11 @@ def _make_xunit_fixture(obj, setup_name, teardown_name, scope, pass_self):
+         if getattr(self, "__unittest_skip__", None):
+             reason = self.__unittest_skip_why__
+             pytest.skip(reason)
++        # Check for method-level skip
++        test_method = request.node.obj
++        if getattr(test_method, "__unittest_skip__", None):
++            reason = getattr(test_method, "__unittest_skip_why__", "")
++            pytest.skip(reason)
+         if setup is not None:
+             if pass_self:
+                 setup(self, request.function)
+@@ -221,8 +226,10 @@ class TestCaseFunction(Function):
+             # TestCase instance interacts with the results object, so better to only do it
+             # when absolutely needed
+             if self.config.getoption("usepdb"):
+-                self._explicit_tearDown = self._testcase.tearDown
+-                setattr(self._testcase, "tearDown", lambda *args: None)
++                # Check if test is skipped via unittest.skip decorator
++                if not getattr(self.obj, "__unittest_skip__", None):
++                    self._explicit_tearDown = self._testcase.tearDown
++                    setattr(self._testcase, "tearDown", lambda *args: None)
+ 
+             # we need to update the actual bound method with self.obj, because
+             # wrap_pytest_function_for_tracing replaces self.obj by a wrapper

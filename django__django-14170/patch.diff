@@ -1,0 +1,17 @@
+diff --git a/django/db/models/lookups.py b/django/db/models/lookups.py
+index 916478d075..50a25e606c 100644
+--- a/django/db/models/lookups.py
++++ b/django/db/models/lookups.py
+@@ -550,6 +550,12 @@ class YearLookup(Lookup):
+         # Avoid the extract operation if the rhs is a direct value to allow
+         # indexes to be used.
+         if self.rhs_is_direct_value():
++            # Check if this is an iso_year lookup, which cannot use the BETWEEN
++            # optimization because ISO year boundaries differ from calendar year.
++            lhs = self.lhs
++            if hasattr(lhs, 'lookup_name') and lhs.lookup_name == 'iso_year':
++                # Fall back to the extract operation.
++                return super().as_sql(compiler, connection)
+             # Skip the extract part by directly using the originating field,
+             # that is self.lhs.lhs.
+             lhs_sql, params = self.process_lhs(compiler, connection, self.lhs.lhs)

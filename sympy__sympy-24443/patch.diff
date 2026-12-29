@@ -1,0 +1,75 @@
+diff --git a/sympy/combinatorics/homomorphisms.py b/sympy/combinatorics/homomorphisms.py
+index bb7bdf32ba..d656a16abe 100644
+--- a/sympy/combinatorics/homomorphisms.py
++++ b/sympy/combinatorics/homomorphisms.py
+@@ -311,40 +311,33 @@ def _check_homomorphism(domain, codomain, images):
+     if hasattr(domain, 'relators'):
+         rels = domain.relators
+     else:
+-        gens = domain.presentation().generators
+         rels = domain.presentation().relators
+     identity = codomain.identity
+-
++    
++    # Build mapping from symbol to domain generator
++    sym_to_gen = {}
++    if isinstance(domain, PermutationGroup):
++        # domain.generators are Permutations
++        # presentation generators are FreeGroupElements with symbols
++        pres_gens = domain.presentation().generators
++        for i, pg in enumerate(pres_gens):
++            sym = pg.letter_form[0]  # Symbol like x_0
++            sym_to_gen[sym] = domain.generators[i]
++    else:
++        # domain.generators are FreeGroupElements (or FpGroupElement)
++        for g in domain.generators:
++            sym = g.letter_form[0]
++            sym_to_gen[sym] = g
++    
+     def _image(r):
+         if r.is_identity:
+             return identity
+-        else:
+-            w = identity
+-            r_arr = r.array_form
+-            i = 0
+-            j = 0
+-            # i is the index for r and j is for
+-            # r_arr. r_arr[j] is the tuple (sym, p)
+-            # where sym is the generator symbol
+-            # and p is the power to which it is
+-            # raised while r[i] is a generator
+-            # (not just its symbol) or the inverse of
+-            # a generator - hence the need for
+-            # both indices
+-            while i < len(r):
+-                power = r_arr[j][1]
+-                if isinstance(domain, PermutationGroup) and r[i] in gens:
+-                    s = domain.generators[gens.index(r[i])]
+-                else:
+-                    s = r[i]
+-                if s in images:
+-                    w = w*images[s]**power
+-                elif s**-1 in images:
+-                    w = w*images[s**-1]**power
+-                i += abs(power)
+-                j += 1
+-            return w
+-
++        w = identity
++        for sym, power in r.array_form:
++            gen = sym_to_gen[sym]
++            w = w * images[gen]**power
++        return w
++    
+     for r in rels:
+         if isinstance(codomain, FpGroup):
+             s = codomain.equals(_image(r), identity)
+@@ -366,7 +359,6 @@ def _image(r):
+         if not s:
+             return False
+     return True
+-
+ def orbit_homomorphism(group, omega):
+     '''
+     Return the homomorphism induced by the action of the permutation

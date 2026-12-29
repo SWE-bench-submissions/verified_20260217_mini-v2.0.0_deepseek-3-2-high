@@ -1,0 +1,52 @@
+diff --git a/lib/matplotlib/ticker.py b/lib/matplotlib/ticker.py
+index 209a3f92c..abecd70cc 100644
+--- a/lib/matplotlib/ticker.py
++++ b/lib/matplotlib/ticker.py
+@@ -2379,9 +2379,9 @@ class LogLocator(Locator):
+         if not np.isfinite(vmin) or not np.isfinite(vmax):
+             return 1, 10  # initial range, no data plotted yet
+ 
+-        if vmin > vmax:
+-            vmin, vmax = vmax, vmin
+-        if vmax <= 0:
++        # Determine the larger and smaller of the two values
++        low, high = (vmin, vmax) if vmin <= vmax else (vmax, vmin)
++        if high <= 0:
+             cbook._warn_external(
+                 "Data has no positive values, and therefore cannot be "
+                 "log-scaled.")
+@@ -2392,12 +2392,13 @@ class LogLocator(Locator):
+             minpos = 1e-300  # This should never take effect.
+         if vmin <= 0:
+             vmin = minpos
++        if vmax <= 0:
++            vmax = minpos
+         if vmin == vmax:
+             vmin = _decade_less(vmin, self._base)
+             vmax = _decade_greater(vmax, self._base)
+         return vmin, vmax
+ 
+-
+ class SymmetricalLogLocator(Locator):
+     """
+     Determine the tick locations for symmetric log axes
+@@ -2624,8 +2625,9 @@ class LogitLocator(Locator):
+         if not np.isfinite(vmin) or not np.isfinite(vmax):
+             return initial_range  # no data plotted yet
+ 
+-        if vmin > vmax:
+-            vmin, vmax = vmax, vmin
++        # Determine the larger and smaller of the two values
++        low, high = (vmin, vmax) if vmin <= vmax else (vmax, vmin)
++        # No need to swap; we will clip each limit independently.
+ 
+         # what to do if a window beyond ]0, 1[ is chosen
+         if self.axis is not None:
+@@ -2649,7 +2651,6 @@ class LogitLocator(Locator):
+ 
+         return vmin, vmax
+ 
+-
+ class AutoLocator(MaxNLocator):
+     """
+     Dynamically find major tick positions. This is actually a subclass

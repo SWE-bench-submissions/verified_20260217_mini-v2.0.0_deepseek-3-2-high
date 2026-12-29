@@ -1,0 +1,15 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+index 2428218696..c5a9a52f72 100644
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -937,6 +937,10 @@ class Model(metaclass=ModelBase):
+                     # Use pk from related object if it has been saved after
+                     # an assignment.
+                     setattr(self, field.attname, obj.pk)
++                elif getattr(self, field.attname) in field.target_field.empty_values:
++                    # Update foreign key from cached object if it was empty
++                    # (e.g., empty string for CharField, None for IntegerField)
++                    setattr(self, field.attname, obj.pk)
+                 # If the relationship's pk/to_field was changed, clear the
+                 # cached relationship.
+                 if getattr(obj, field.target_field.attname) != getattr(self, field.attname):

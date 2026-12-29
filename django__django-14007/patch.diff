@@ -1,0 +1,67 @@
+diff --git a/django/db/models/sql/compiler.py b/django/db/models/sql/compiler.py
+index f02199d97c..0185daf63a 100644
+--- a/django/db/models/sql/compiler.py
++++ b/django/db/models/sql/compiler.py
+@@ -1400,6 +1400,39 @@ class SQLInsertCompiler(SQLCompiler):
+                 for p, vals in zip(placeholder_rows, param_rows)
+             ]
+ 
++
++    def _apply_converters_to_returned_rows(self, rows):
++        """
++        Apply field converters to rows returned from INSERT ... RETURNING.
++        rows: list of tuples, each tuple corresponds to a row of returned columns.
++        Returns converted rows.
++        """
++        if not rows or not self.returning_fields:
++            return rows
++        # Build converters for each column position
++        converters = {}
++        for i, field in enumerate(self.returning_fields):
++            if field:
++                # Ensure field has output_field attribute for backend converters
++                if not hasattr(field, 'output_field'):
++                    field.output_field = field
++                backend_converters = self.connection.ops.get_db_converters(field)
++                field_converters = field.get_db_converters(self.connection)
++                if backend_converters or field_converters:
++                    converters[i] = (backend_converters + field_converters, field)
++        if not converters:
++            return rows
++        connection = self.connection
++        for i, row in enumerate(rows):
++            row = list(row)
++            for pos, (convs, expression) in converters.items():
++                value = row[pos]
++                for converter in convs:
++                    value = converter(value, expression, connection)
++                row[pos] = value
++            rows[i] = tuple(row)
++        return rows
++
+     def execute_sql(self, returning_fields=None):
+         assert not (
+             returning_fields and len(self.query.objs) != 1 and
+@@ -1412,14 +1445,17 @@ class SQLInsertCompiler(SQLCompiler):
+             if not self.returning_fields:
+                 return []
+             if self.connection.features.can_return_rows_from_bulk_insert and len(self.query.objs) > 1:
+-                return self.connection.ops.fetch_returned_insert_rows(cursor)
++                rows = self.connection.ops.fetch_returned_insert_rows(cursor)
++                return self._apply_converters_to_returned_rows(rows)
+             if self.connection.features.can_return_columns_from_insert:
+                 assert len(self.query.objs) == 1
+-                return [self.connection.ops.fetch_returned_insert_columns(cursor, self.returning_params)]
+-            return [(self.connection.ops.last_insert_id(
++                row = self.connection.ops.fetch_returned_insert_columns(cursor, self.returning_params)
++                rows = [row]
++                return self._apply_converters_to_returned_rows(rows)
++            row = (self.connection.ops.last_insert_id(
+                 cursor, self.query.get_meta().db_table, self.query.get_meta().pk.column
+-            ),)]
+-
++            ),)
++            return self._apply_converters_to_returned_rows([row])
+ 
+ class SQLDeleteCompiler(SQLCompiler):
+     @cached_property

@@ -1,0 +1,70 @@
+diff --git a/astropy/utils/misc.py b/astropy/utils/misc.py
+index de3fb01d1..31268989f 100644
+--- a/astropy/utils/misc.py
++++ b/astropy/utils/misc.py
+@@ -528,18 +528,57 @@ class InheritDocstrings(type):
+                 not key.startswith('_'))
+ 
+         for key, val in dct.items():
+-            if (inspect.isfunction(val) and
+-                is_public_member(key) and
+-                val.__doc__ is None):
+-                for base in cls.__mro__[1:]:
+-                    super_method = getattr(base, key, None)
+-                    if super_method is not None:
+-                        val.__doc__ = super_method.__doc__
+-                        break
++            # Determine if this is a method-like attribute that can have a docstring
++            # and that we should attempt to inherit.
++            if not is_public_member(key):
++                continue
++
++            # Determine the docstring of val, if any
++            doc = None
++            if isinstance(val, property):
++                doc = val.__doc__
++            elif isinstance(val, (classmethod, staticmethod)):
++                # The docstring is stored on the underlying function
++                doc = val.__func__.__doc__
++            elif inspect.isroutine(val):
++                doc = val.__doc__
++            else:
++                continue
++
++            # If docstring is already present, no need to inherit
++            if doc is not None:
++                continue
++
++            # Look for a docstring in base classes
++            for base in cls.__mro__[1:]:
++                super_attr = getattr(base, key, None)
++                if super_attr is None:
++                    continue
++                # Determine the docstring from the base attribute
++                super_doc = None
++                if isinstance(super_attr, property):
++                    super_doc = super_attr.__doc__
++                elif isinstance(super_attr, (classmethod, staticmethod)):
++                    super_doc = super_attr.__func__.__doc__
++                elif inspect.isroutine(super_attr):
++                    super_doc = super_attr.__doc__
++                else:
++                    # Not a method-like attribute, skip
++                    continue
++                if super_doc is not None:
++                    # Set the docstring on the appropriate target
++                    if isinstance(val, property):
++                        val.__doc__ = super_doc
++                    elif isinstance(val, (classmethod, staticmethod)):
++                        val.__func__.__doc__ = super_doc
++                    else:
++                        val.__doc__ = super_doc
++                    break
+ 
+         super().__init__(name, bases, dct)
+ 
+ 
++
+ class OrderedDescriptor(metaclass=abc.ABCMeta):
+     """
+     Base class for descriptors whose order in the class body should be

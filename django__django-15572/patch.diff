@@ -1,0 +1,31 @@
+diff --git a/django/template/autoreload.py b/django/template/autoreload.py
+index 84c8554165..c5185feb90 100644
+--- a/django/template/autoreload.py
++++ b/django/template/autoreload.py
+@@ -17,16 +17,20 @@ def get_template_directories():
+         if not isinstance(backend, DjangoTemplates):
+             continue
+ 
+-        items.update(cwd / to_path(dir) for dir in backend.engine.dirs)
++        for dir in backend.engine.dirs:
++            # Skip empty strings and whitespace-only strings.
++            if isinstance(dir, str) and not dir.strip():
++                continue
++            items.add(cwd / to_path(dir))
+ 
+         for loader in backend.engine.template_loaders:
+             if not hasattr(loader, "get_dirs"):
+                 continue
+-            items.update(
+-                cwd / to_path(directory)
+-                for directory in loader.get_dirs()
+-                if not is_django_path(directory)
+-            )
++            for directory in loader.get_dirs():
++                if isinstance(directory, str) and not directory.strip():
++                    continue
++                if not is_django_path(directory):
++                    items.add(cwd / to_path(directory))
+     return items
+ 
+ 

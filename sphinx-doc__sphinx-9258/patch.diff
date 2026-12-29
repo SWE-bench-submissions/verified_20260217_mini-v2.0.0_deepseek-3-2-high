@@ -1,0 +1,73 @@
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+index 7d39d80ed..1d2eb8235 100644
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -304,6 +304,15 @@ class PyXrefMixin:
+     def make_xrefs(self, rolename: str, domain: str, target: str,
+                    innernode: Type[TextlikeNode] = nodes.emphasis,
+                    contnode: Node = None, env: BuildEnvironment = None) -> List[Node]:
++        if domain == "py" and rolename == "class" and "|" in target:
++            # parse annotation using AST
++            try:
++                parsed_nodes = _parse_annotation(target, env)
++                # parsed_nodes already contain appropriate xrefs and punctuation
++                return parsed_nodes
++            except Exception:
++                # fallback to default behavior
++                pass
+         delims = r'(\s*[\[\]\(\),](?:\s*or\s)?\s*|\s+or\s+|\.\.\.)'
+         delims_re = re.compile(delims)
+         sub_targets = re.split(delims, target)
+@@ -350,6 +359,21 @@ class PyTypedField(PyXrefMixin, TypedField):
+         return super().make_xref(rolename, domain, target, innernode, contnode, env)
+ 
+ 
++    def make_xrefs(self, rolename: str, domain: str, target: str,
++                   innernode: Type[TextlikeNode] = addnodes.literal_emphasis,
++                   contnode: Node = None, env: BuildEnvironment = None) -> List[Node]:
++        """Parse type annotation for Python domain."""
++        if domain == 'py' and rolename == 'class' and '|' in target:
++            # parse annotation using AST
++            try:
++                parsed_nodes = _parse_annotation(target, env)
++                # parsed_nodes already contain appropriate xrefs and punctuation
++                return parsed_nodes
++            except Exception:
++                # fallback to default behavior
++                pass
++        return super().make_xrefs(rolename, domain, target, innernode, contnode, env)
++
+ class PyObject(ObjectDescription[Tuple[str, str]]):
+     """
+     Description of a general Python object.
+diff --git a/sphinx/util/typing.py b/sphinx/util/typing.py
+index af6edcae0..293a65644 100644
+--- a/sphinx/util/typing.py
++++ b/sphinx/util/typing.py
+@@ -34,7 +34,7 @@ else:
+             return ref._eval_type(globalns, localns)
+ 
+ if sys.version_info > (3, 10):
+-    from types import Union as types_Union
++    from types import UnionType as types_Union
+ else:
+     types_Union = None
+ 
+@@ -335,7 +335,7 @@ def _stringify_py37(annotation: Any) -> str:
+         # instantiated generic provided by a user
+         qualname = stringify(annotation.__origin__)
+     elif types_Union and isinstance(annotation, types_Union):  # types.Union (for py3.10+)
+-        qualname = 'types.Union'
++        qualname = 'types.UnionType'
+     else:
+         # we weren't able to extract the base type, appending arguments would
+         # only make them appear twice
+@@ -355,7 +355,7 @@ def _stringify_py37(annotation: Any) -> str:
+             else:
+                 args = ', '.join(stringify(a) for a in annotation.__args__)
+                 return 'Union[%s]' % args
+-        elif qualname == 'types.Union':
++        elif qualname == 'types.UnionType':
+             if len(annotation.__args__) > 1 and None in annotation.__args__:
+                 args = ' | '.join(stringify(a) for a in annotation.__args__ if a)
+                 return 'Optional[%s]' % args

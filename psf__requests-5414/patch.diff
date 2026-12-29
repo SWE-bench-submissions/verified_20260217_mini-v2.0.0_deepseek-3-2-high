@@ -1,0 +1,53 @@
+diff --git a/requests/models.py b/requests/models.py
+index e7d292d5..adbf7818 100644
+--- a/requests/models.py
++++ b/requests/models.py
+@@ -9,6 +9,7 @@ This module contains the primary objects that power Requests.
+ 
+ import datetime
+ import sys
++import socket
+ 
+ # Import encoding now, to avoid implicit import later.
+ # Implicit import within threads may cause LookupError when standard library is in a ZIP,
+@@ -398,13 +399,36 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):
+         # non-ASCII characters. This allows users to automatically get the correct IDNA
+         # behaviour. For strings containing only ASCII characters, we need to also verify
+         # it doesn't start with a wildcard (*), before allowing the unencoded hostname.
+-        if not unicode_is_ascii(host):
++        # However, we also need to validate that the hostname doesn't contain invalid
++        # labels (e.g., empty labels). We attempt IDNA encoding for all hosts and raise
++        # InvalidURL if it fails, except for IP addresses.
++        # Determine if host is an IP address (IPv4 or IPv6).
++        # Strip IPv6 brackets if present.
++        host_for_ip_check = host
++        if host_for_ip_check.startswith('[') and host_for_ip_check.endswith(']'):
++            host_for_ip_check = host_for_ip_check[1:-1]
++            # Strip zone index if present.
++            if '%' in host_for_ip_check:
++                host_for_ip_check = host_for_ip_check.split('%')[0]
++        is_ip = False
++        try:
++            socket.inet_pton(socket.AF_INET, host_for_ip_check)
++            is_ip = True
++        except (socket.error, ValueError, OSError):
++            try:
++                socket.inet_pton(socket.AF_INET6, host_for_ip_check)
++                is_ip = True
++            except (socket.error, ValueError, OSError):
++                pass
++
++        if not is_ip:
+             try:
+-                host = self._get_idna_encoded_host(host)
++                encoded_host = self._get_idna_encoded_host(host)
+             except UnicodeError:
+                 raise InvalidURL('URL has an invalid label.')
+-        elif host.startswith(u'*'):
+-            raise InvalidURL('URL has an invalid label.')
++
++            if not unicode_is_ascii(host):
++                host = encoded_host
+ 
+         # Carefully reconstruct the network location
+         netloc = auth or ''

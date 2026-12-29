@@ -1,0 +1,171 @@
+diff --git a/django/contrib/admin/templatetags/admin_list.py b/django/contrib/admin/templatetags/admin_list.py
+index 9bff84d501..ec3b8cf692 100644
+--- a/django/contrib/admin/templatetags/admin_list.py
++++ b/django/contrib/admin/templatetags/admin_list.py
+@@ -391,17 +391,22 @@ def date_hierarchy(cl):
+                         month_lookup = date_range["first"].month
+ 
+         if year_lookup and month_lookup and day_lookup:
+-            day = datetime.date(int(year_lookup), int(month_lookup), int(day_lookup))
+-            return {
+-                "show": True,
+-                "back": {
+-                    "link": link({year_field: year_lookup, month_field: month_lookup}),
+-                    "title": capfirst(formats.date_format(day, "YEAR_MONTH_FORMAT")),
+-                },
+-                "choices": [
+-                    {"title": capfirst(formats.date_format(day, "MONTH_DAY_FORMAT"))}
+-                ],
+-            }
++            try:
++                day = datetime.date(int(year_lookup), int(month_lookup), int(day_lookup))
++            except (ValueError, OverflowError):
++                # Invalid date, treat as if day lookup not provided
++                day_lookup = None
++            else:
++                return {
++                    "show": True,
++                    "back": {
++                        "link": link({year_field: year_lookup, month_field: month_lookup}),
++                        "title": capfirst(formats.date_format(day, "YEAR_MONTH_FORMAT")),
++                    },
++                    "choices": [
++                        {"title": capfirst(formats.date_format(day, "MONTH_DAY_FORMAT"))}
++                    ],
++                }
+         elif year_lookup and month_lookup:
+             days = getattr(cl.queryset, dates_or_datetimes)(field_name, "day")
+             return {
+diff --git a/django/db/backends/base/operations.py b/django/db/backends/base/operations.py
+index d2bc336dd8..63e05ad5ad 100644
+--- a/django/db/backends/base/operations.py
++++ b/django/db/backends/base/operations.py
+@@ -592,6 +592,7 @@ class BaseDatabaseOperations:
+         `value` is an int, containing the looked-up year.
+         If `iso_year` is True, return bounds for ISO-8601 week-numbering years.
+         """
++        try:
+         if iso_year:
+             first = datetime.date.fromisocalendar(value, 1, 1)
+             second = datetime.date.fromisocalendar(
+@@ -600,6 +601,8 @@ class BaseDatabaseOperations:
+         else:
+             first = datetime.date(value, 1, 1)
+             second = datetime.date(value, 12, 31)
++        except (ValueError, OverflowError):
++            raise ValueError("Invalid year value: %r" % value)
+         first = self.adapt_datefield_value(first)
+         second = self.adapt_datefield_value(second)
+         return [first, second]
+@@ -613,6 +616,7 @@ class BaseDatabaseOperations:
+         `value` is an int, containing the looked-up year.
+         If `iso_year` is True, return bounds for ISO-8601 week-numbering years.
+         """
++        try:
+         if iso_year:
+             first = datetime.datetime.fromisocalendar(value, 1, 1)
+             second = datetime.datetime.fromisocalendar(
+@@ -621,6 +625,8 @@ class BaseDatabaseOperations:
+         else:
+             first = datetime.datetime(value, 1, 1)
+             second = datetime.datetime(value, 12, 31, 23, 59, 59, 999999)
++        except (ValueError, OverflowError):
++            raise ValueError("Invalid year value: %r" % value)
+         if settings.USE_TZ:
+             tz = timezone.get_current_timezone()
+             first = timezone.make_aware(first, tz)
+diff --git a/django/db/backends/utils.py b/django/db/backends/utils.py
+index f1acf98a8b..0d952e774b 100644
+--- a/django/db/backends/utils.py
++++ b/django/db/backends/utils.py
+@@ -190,11 +190,12 @@ def split_tzname_delta(tzname):
+ 
+ 
+ def typecast_date(s):
+-    return (
+-        datetime.date(*map(int, s.split("-"))) if s else None
+-    )  # return None if s is null
+-
+-
++    if not s:
++        return None
++    try:
++        return datetime.date(*map(int, s.split("-")))
++    except (ValueError, OverflowError):
++        raise ValueError("Invalid date value %r" % s)
+ def typecast_time(s):  # does NOT store time zone information
+     if not s:
+         return None
+diff --git a/django/forms/fields.py b/django/forms/fields.py
+index 003fb5ca6b..4885b5ca15 100644
+--- a/django/forms/fields.py
++++ b/django/forms/fields.py
+@@ -453,7 +453,7 @@ class BaseTemporalField(Field):
+         for format in self.input_formats:
+             try:
+                 return self.strptime(value, format)
+-            except (ValueError, TypeError):
++            except (ValueError, TypeError, OverflowError):
+                 continue
+         raise ValidationError(self.error_messages["invalid"], code="invalid")
+ 
+diff --git a/django/forms/widgets.py b/django/forms/widgets.py
+index 842b73e95c..f4bc74b7cd 100644
+--- a/django/forms/widgets.py
++++ b/django/forms/widgets.py
+@@ -1157,7 +1157,7 @@ class SelectDateWidget(Widget):
+             input_format = formats.sanitize_strftime_format(input_format)
+             try:
+                 date_value = datetime.date(int(y), int(m), int(d))
+-            except ValueError:
++            except (ValueError, OverflowError):
+                 # Return pseudo-ISO dates with zeros for any unselected values,
+                 # e.g. '2017-0-23'.
+                 return "%s-%s-%s" % (y or 0, m or 0, d or 0)
+diff --git a/django/utils/dateparse.py b/django/utils/dateparse.py
+index 08651f57ad..1d946a0674 100644
+--- a/django/utils/dateparse.py
++++ b/django/utils/dateparse.py
+@@ -75,7 +75,10 @@ def parse_date(value):
+     except ValueError:
+         if match := date_re.match(value):
+             kw = {k: int(v) for k, v in match.groupdict().items()}
+-            return datetime.date(**kw)
++            try:
++                return datetime.date(**kw)
++            except (ValueError, OverflowError):
++                raise ValueError
+ 
+ 
+ def parse_time(value):
+diff --git a/django/views/generic/dates.py b/django/views/generic/dates.py
+index d2b776c122..1f252636f0 100644
+--- a/django/views/generic/dates.py
++++ b/django/views/generic/dates.py
+@@ -60,7 +60,7 @@ class YearMixin:
+         """
+         try:
+             return date.replace(year=date.year + 1, month=1, day=1)
+-        except ValueError:
++        except (ValueError, OverflowError):
+             raise Http404(_("Date out of range"))
+ 
+     def _get_current_year(self, date):
+@@ -111,7 +111,7 @@ class MonthMixin:
+         if date.month == 12:
+             try:
+                 return date.replace(year=date.year + 1, month=1, day=1)
+-            except ValueError:
++            except (ValueError, OverflowError):
+                 raise Http404(_("Date out of range"))
+         else:
+             return date.replace(month=date.month + 1, day=1)
+@@ -687,7 +687,7 @@ def _date_from_string(
+     datestr = str(year) + delim + str(month) + delim + str(day)
+     try:
+         return datetime.datetime.strptime(datestr, format).date()
+-    except ValueError:
++    except (ValueError, OverflowError):
+         raise Http404(
+             _("Invalid date string “%(datestr)s” given format “%(format)s”")
+             % {

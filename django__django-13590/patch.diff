@@ -1,0 +1,27 @@
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+index 4648daf395..c2c568ab83 100644
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -1077,12 +1077,20 @@ class Query(BaseExpression):
+         elif isinstance(value, (list, tuple)):
+             # The items of the iterable may be expressions and therefore need
+             # to be resolved independently.
+-            return type(value)(
++            resolved = tuple(
+                 self.resolve_lookup_value(sub_value, can_reuse, allow_joins)
+                 for sub_value in value
+             )
++            value_type = type(value)
++            if value_type in (tuple, list):
++                return value_type(resolved)
++            # For tuple subclasses, try to detect if they are namedtuples.
++            if isinstance(value, tuple) and hasattr(value, '_fields'):
++                # namedtuple expects separate positional arguments
++                return value_type(*resolved)
++            # For other subclasses, assume they accept a single iterable.
++            return value_type(resolved)
+         return value
+-
+     def solve_lookup_type(self, lookup):
+         """
+         Solve the lookup type from the lookup (e.g.: 'foobar__id__icontains').

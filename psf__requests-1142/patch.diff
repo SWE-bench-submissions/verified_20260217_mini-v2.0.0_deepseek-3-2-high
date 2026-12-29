@@ -1,0 +1,44 @@
+diff --git a/requests/models.py b/requests/models.py
+index 9926045..e94b8a6 100644
+--- a/requests/models.py
++++ b/requests/models.py
+@@ -358,8 +358,10 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):
+             if files:
+                 raise NotImplementedError('Streamed bodies and files are mutually exclusive.')
+ 
++            NO_BODY_METHODS = ("GET", "HEAD", "OPTIONS", "DELETE", "TRACE")
+             if length:
+-                self.headers['Content-Length'] = length
++                if not (length == "0" and self.method in NO_BODY_METHODS):
++                    self.headers['Content-Length'] = length
+             else:
+                 self.headers['Transfer-Encoding'] = 'chunked'
+         # Check if file, fo, generator, iterator.
+@@ -386,14 +388,23 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):
+         self.body = body
+ 
+     def prepare_content_length(self, body):
+-        self.headers['Content-Length'] = '0'
+-        if hasattr(body, 'seek') and hasattr(body, 'tell'):
++        # Methods that typically should not have a Content-Length header
++        # when there's no body or empty body
++        NO_BODY_METHODS = ('GET', 'HEAD', 'OPTIONS', 'DELETE', 'TRACE')
++        
++        if body is None:
++            # No body, don't set Content-Length header
++            # (but keep any existing Content-Length header)
++            pass
++        elif self.method in NO_BODY_METHODS and hasattr(body, '__len__') and len(body) == 0:
++            # Empty body for these methods - skip Content-Length
++            pass
++        elif hasattr(body, 'seek') and hasattr(body, 'tell'):
+             body.seek(0, 2)
+             self.headers['Content-Length'] = str(body.tell())
+             body.seek(0, 0)
+-        elif body is not None:
++        else:
+             self.headers['Content-Length'] = str(len(body))
+-
+     def prepare_auth(self, auth):
+         """Prepares the given HTTP auth data."""
+         if auth:

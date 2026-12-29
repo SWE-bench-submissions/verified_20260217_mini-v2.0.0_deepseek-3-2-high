@@ -1,0 +1,33 @@
+diff --git a/src/_pytest/mark/structures.py b/src/_pytest/mark/structures.py
+index 800a25c92..8c3bc901f 100644
+--- a/src/_pytest/mark/structures.py
++++ b/src/_pytest/mark/structures.py
+@@ -357,6 +357,28 @@ class MarkDecorator:
+ 
+ def get_unpacked_marks(obj: object) -> Iterable[Mark]:
+     """Obtain the unpacked marks that are stored on an object."""
++    if inspect.isclass(obj):
++        result = []
++        taken = set()
++        for cls in obj.__mro__:
++            if cls is object:
++                continue
++            mark_list = getattr(cls, "pytestmark", [])
++            if not isinstance(mark_list, list):
++                mark_list = [mark_list]
++            # Collect marks from this class
++            class_marks = list(normalize_mark_list(mark_list))
++            # Determine which names are defined in this class (unique)
++            class_names = {mark.name for mark in class_marks}
++            # Filter out names already taken by a more derived class
++            new_names = class_names - taken
++            if new_names:
++                # Add all marks whose name is in new_names (preserving duplicates)
++                for mark in class_marks:
++                    if mark.name in new_names:
++                        result.append(mark)
++                taken.update(new_names)
++        return result
+     mark_list = getattr(obj, "pytestmark", [])
+     if not isinstance(mark_list, list):
+         mark_list = [mark_list]

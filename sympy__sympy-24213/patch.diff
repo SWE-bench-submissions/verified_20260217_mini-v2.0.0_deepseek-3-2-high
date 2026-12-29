@@ -1,0 +1,51 @@
+diff --git a/sympy/physics/units/unitsystem.py b/sympy/physics/units/unitsystem.py
+index a436880c4b..8710e4cabc 100644
+--- a/sympy/physics/units/unitsystem.py
++++ b/sympy/physics/units/unitsystem.py
+@@ -149,6 +149,19 @@ def get_dimensional_expr(self, expr):
+             return self.get_quantity_dimension(expr).name
+         return S.One
+ 
++    def _is_dimensionless(self, dim):
++        """Return True if dimension is dimensionless."""
++        if self._dimension_system is not None:
++            return self._dimension_system.is_dimensionless(dim)
++        # No dimension system: assume dimensionless if dimension is 1
++        return dim == Dimension(1)
++
++    def _are_dims_equivalent(self, dim1, dim2):
++        """Return True if dimensions are equivalent."""
++        if self._dimension_system is not None:
++            return self._dimension_system.equivalent_dims(dim1, dim2)
++        # No dimension system: fall back to equality
++        return dim1 == dim2
+     def _collect_factor_and_dimension(self, expr):
+         """
+         Return tuple with scale factor expression and dimension expression.
+@@ -167,7 +180,7 @@ def _collect_factor_and_dimension(self, expr):
+         elif isinstance(expr, Pow):
+             factor, dim = self._collect_factor_and_dimension(expr.base)
+             exp_factor, exp_dim = self._collect_factor_and_dimension(expr.exp)
+-            if self.get_dimension_system().is_dimensionless(exp_dim):
++            if self._is_dimensionless(exp_dim):
+                 exp_dim = 1
+             return factor ** exp_factor, dim ** (exp_factor * exp_dim)
+         elif isinstance(expr, Add):
+@@ -175,7 +188,7 @@ def _collect_factor_and_dimension(self, expr):
+             for addend in expr.args[1:]:
+                 addend_factor, addend_dim = \
+                     self._collect_factor_and_dimension(addend)
+-                if dim != addend_dim:
++                if not self._are_dims_equivalent(dim, addend_dim):
+                     raise ValueError(
+                         'Dimension of "{}" is {}, '
+                         'but it should be {}'.format(
+@@ -191,7 +204,7 @@ def _collect_factor_and_dimension(self, expr):
+             return factor, dim
+         elif isinstance(expr, Function):
+             fds = [self._collect_factor_and_dimension(arg) for arg in expr.args]
+-            dims = [Dimension(1) if self.get_dimension_system().is_dimensionless(d[1]) else d[1] for d in fds]
++            dims = [Dimension(1) if self._is_dimensionless(d[1]) else d[1] for d in fds]
+             return (expr.func(*(f[0] for f in fds)), *dims)
+         elif isinstance(expr, Dimension):
+             return S.One, expr

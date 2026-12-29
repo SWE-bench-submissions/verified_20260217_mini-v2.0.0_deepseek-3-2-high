@@ -1,0 +1,15 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+index 1f4c98284..726e89694 100644
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -1993,6 +1993,10 @@ class DataDocumenter(GenericAliasMixin, NewTypeMixin, TypeVarMixin,
+             key = ('', attrname)
+             if key in analyzer.attr_docs:
+                 return list(analyzer.attr_docs[key])
++            # If not found, try to find any key with the same attrname
++            for k, v in analyzer.attr_docs.items():
++                if k[1] == attrname:
++                    return list(v)
+         except PycodeError:
+             pass
+ 

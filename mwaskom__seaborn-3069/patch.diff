@@ -1,0 +1,36 @@
+diff --git a/seaborn/_core/plot.py b/seaborn/_core/plot.py
+index 4f0290a4..c0dc629e 100644
+--- a/seaborn/_core/plot.py
++++ b/seaborn/_core/plot.py
+@@ -18,6 +18,7 @@ import pandas as pd
+ from pandas import DataFrame, Series, Index
+ import matplotlib as mpl
+ from matplotlib.axes import Axes
++from matplotlib.category import StrCategoryLocator
+ from matplotlib.artist import Artist
+ from matplotlib.figure import Figure
+ 
+@@ -1644,6 +1645,23 @@ class Plotter:
+                         hi = cast(float, hi) + 0.5
+                     ax.set(**{f"{axis}lim": (lo, hi)})
+ 
++
++                # Categorical axis adjustments
++                axis_obj = getattr(ax, f"{axis}axis")
++                if isinstance(axis_obj.get_major_locator(), StrCategoryLocator):
++                    # Turn off grid
++                    axis_obj.grid(False)
++                    # Set margins to zero
++                    ax.margins(**{axis: 0})
++                    # If no explicit limits, set default categorical limits
++                    if axis_key not in p._limits:
++                        tick_locs = axis_obj.get_majorticklocs()
++                        if len(tick_locs) > 0:
++                            n = len(tick_locs)
++                            if axis == "y":
++                                ax.set_ylim(n - 0.5, -0.5, auto=None)
++                            else:
++                                ax.set_xlim(-0.5, n - 0.5, auto=None)
+         engine_default = None if p._target is not None else "tight"
+         layout_engine = p._layout_spec.get("engine", engine_default)
+         set_layout_engine(self._figure, layout_engine)

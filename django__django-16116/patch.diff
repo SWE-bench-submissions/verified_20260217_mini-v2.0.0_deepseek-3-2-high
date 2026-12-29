@@ -1,0 +1,47 @@
+diff --git a/django/core/management/commands/makemigrations.py b/django/core/management/commands/makemigrations.py
+index 2e97d9064b..9ef602e645 100644
+--- a/django/core/management/commands/makemigrations.py
++++ b/django/core/management/commands/makemigrations.py
+@@ -111,6 +111,7 @@ class Command(BaseCommand):
+             raise CommandError("The migration name must be a valid Python identifier.")
+         self.include_header = options["include_header"]
+         check_changes = options["check_changes"]
++        self.check_changes = check_changes
+         self.scriptable = options["scriptable"]
+         self.update = options["update"]
+         # If logs and prompts are diverted to stderr, remove the ERROR style.
+@@ -223,6 +224,8 @@ class Command(BaseCommand):
+                 graph=loader.graph,
+                 migration_name=self.migration_name,
+             )
++            if self.check_changes:
++                return
+             self.write_migration_files(changes)
+             return
+ 
+@@ -248,13 +251,15 @@ class Command(BaseCommand):
+                 else:
+                     self.log("No changes detected")
+         else:
++            if check_changes and not self.dry_run:
++                # Just exit without writing or logging.
++                sys.exit(1)
+             if self.update:
+                 self.write_to_last_migration_files(changes)
+             else:
+                 self.write_migration_files(changes)
+             if check_changes:
+                 sys.exit(1)
+-
+     def write_to_last_migration_files(self, changes):
+         loader = MigrationLoader(connections[DEFAULT_DB_ALIAS])
+         new_changes = {}
+@@ -490,6 +495,8 @@ class Command(BaseCommand):
+                 new_migration = subclass(migration_name, app_label)
+                 writer = MigrationWriter(new_migration, self.include_header)
+ 
++                if self.check_changes:
++                    sys.exit(1)
+                 if not self.dry_run:
+                     # Write the merge migrations file to the disk
+                     with open(writer.path, "w", encoding="utf-8") as fh:

@@ -1,0 +1,21 @@
+diff --git a/sphinx/ext/autodoc/typehints.py b/sphinx/ext/autodoc/typehints.py
+index af4b47bb0..cc67c8071 100644
+--- a/sphinx/ext/autodoc/typehints.py
++++ b/sphinx/ext/autodoc/typehints.py
+@@ -151,6 +151,16 @@ def augment_descriptions_with_types(
+             has_type.add(name)
+         elif parts[0] == 'return':
+             has_description.add('return')
++        elif parts[0] == 'returns':
++            has_description.add('return')
++        elif parts[0] == 'Returns':
++            has_description.add('return')
++        elif parts[0] == 'yield':
++            has_description.add('return')
++        elif parts[0] == 'yields':
++            has_description.add('return')
++        elif parts[0] == 'Yields':
++            has_description.add('return')
+         elif parts[0] == 'rtype':
+             has_type.add('return')
+ 

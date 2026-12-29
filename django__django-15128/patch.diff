@@ -1,0 +1,89 @@
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+index aaf35ee37c..576e6d70e0 100644
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -574,6 +574,7 @@ class Query(BaseExpression):
+ 
+         # Work out how to relabel the rhs aliases, if necessary.
+         change_map = {}
++        avoid_aliases = set(rhs.alias_map)
+         conjunction = (connector == AND)
+ 
+         # Determine which existing joins can be reused. When combining the
+@@ -604,7 +605,7 @@ class Query(BaseExpression):
+             # If the left side of the join was already relabeled, use the
+             # updated alias.
+             join = join.relabeled_clone(change_map)
+-            new_alias = self.join(join, reuse=reuse)
++            new_alias = self.join(join, reuse=reuse, avoid_aliases=avoid_aliases)
+             if join.join_type == INNER:
+                 rhs_votes.add(new_alias)
+             # We can't reuse the same join again in the query. If we have two
+@@ -613,6 +614,7 @@ class Query(BaseExpression):
+             reuse.discard(new_alias)
+             if alias != new_alias:
+                 change_map[alias] = new_alias
++                avoid_aliases.add(new_alias)
+             if not rhs.alias_refcount[alias]:
+                 # The alias was unused in the rhs query. Unref it so that it
+                 # will be unused in the new query, too. We have to add and
+@@ -745,7 +747,7 @@ class Query(BaseExpression):
+             for model, values in seen.items():
+                 callback(target, model, values)
+ 
+-    def table_alias(self, table_name, create=False, filtered_relation=None):
++    def table_alias(self, table_name, create=False, filtered_relation=None, avoid_aliases=None):
+         """
+         Return a table alias for the given table_name and whether this is a
+         new alias or not.
+@@ -761,7 +763,13 @@ class Query(BaseExpression):
+ 
+         # Create a new alias for this table.
+         if alias_list:
+-            alias = '%s%d' % (self.alias_prefix, len(self.alias_map) + 1)
++            # Create a new alias for this table.
++            suffix = len(self.alias_map) + 1
++            while True:
++                alias = '%s%d' % (self.alias_prefix, suffix)
++                if (avoid_aliases is None or alias not in avoid_aliases) and alias not in self.alias_map:
++                    break
++                suffix += 1
+             alias_list.append(alias)
+         else:
+             # The first occurrence of a table uses the table name directly.
+@@ -937,7 +945,7 @@ class Query(BaseExpression):
+             alias = self.base_table
+             self.ref_alias(alias)
+         else:
+-            alias = self.join(self.base_table_class(self.get_meta().db_table, None))
++            alias = self.join(self.base_table_class(self.get_meta().db_table, None), avoid_aliases=None)
+         return alias
+ 
+     def count_active_tables(self):
+@@ -948,7 +956,7 @@ class Query(BaseExpression):
+         """
+         return len([1 for count in self.alias_refcount.values() if count])
+ 
+-    def join(self, join, reuse=None):
++    def join(self, join, reuse=None, avoid_aliases=None):
+         """
+         Return an alias for the 'join', either reusing an existing alias for
+         that join or creating a new one. 'join' is either a base_table_class or
+@@ -976,7 +984,7 @@ class Query(BaseExpression):
+             return reuse_alias
+ 
+         # No reuse is possible, so we need a new alias.
+-        alias, _ = self.table_alias(join.table_name, create=True, filtered_relation=join.filtered_relation)
++        alias, _ = self.table_alias(join.table_name, create=True, filtered_relation=join.filtered_relation, avoid_aliases=avoid_aliases)
+         if join.join_type:
+             if self.alias_map[join.parent_alias].join_type == LOUTER or join.nullable:
+                 join_type = LOUTER
+@@ -1659,7 +1667,7 @@ class Query(BaseExpression):
+                 nullable, filtered_relation=filtered_relation,
+             )
+             reuse = can_reuse if join.m2m else None
+-            alias = self.join(connection, reuse=reuse)
++            alias = self.join(connection, reuse=reuse, avoid_aliases=None)
+             joins.append(alias)
+             if filtered_relation:
+                 filtered_relation.path = joins[:]

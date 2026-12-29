@@ -1,0 +1,59 @@
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+index b48d0df9c0..b2cf88ce15 100644
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -211,6 +211,11 @@ class QuerySet:
+     @query.setter
+     def query(self, value):
+         self._query = value
++        # Sync attributes from query to queryset
++        if hasattr(value, "_iterable_class"):
++            self._iterable_class = value._iterable_class
++        if hasattr(value, "_fields"):
++            self._fields = value._fields
+ 
+     def as_manager(cls):
+         # Address the circular dependency between `Queryset` and `Manager`.
+@@ -826,6 +831,8 @@ class QuerySet:
+         return clone
+ 
+     def values(self, *fields, **expressions):
++        clone.query._iterable_class = ValuesIterable
++        clone.query._fields = clone._fields
+         fields += tuple(expressions)
+         clone = self._values(*fields, **expressions)
+         clone._iterable_class = ValuesIterable
+@@ -860,6 +867,9 @@ class QuerySet:
+             else FlatValuesListIterable if flat
+             else ValuesListIterable
+         )
++        clone.query._iterable_class = clone._iterable_class
++        clone.query._fields = clone._fields
++        clone.query._fields = clone._fields
+         return clone
+ 
+     def dates(self, field_name, kind, order='ASC'):
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+index 4648daf395..b465ee4afc 100644
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -196,6 +196,8 @@ class Query(BaseExpression):
+         self.max_depth = 5
+ 
+         # Holds the selects defined by a call to values() or values_list()
++        self._fields = None
++        self._iterable_class = None
+         # excluding annotation_select and extra_select.
+         self.values_select = ()
+ 
+@@ -2218,6 +2220,10 @@ class Query(BaseExpression):
+             for expr in self.group_by:
+                 if isinstance(expr, Ref) and expr.refs not in field_names:
+                     expr = self.annotations[expr.refs]
++        # Track fields for pickling compatibility
++        self._fields = fields
++        # Default iterable class for values queries
++        self._iterable_class = None
+                 group_by.append(expr)
+             self.group_by = tuple(group_by)
+ 

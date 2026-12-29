@@ -1,0 +1,48 @@
+diff --git a/lib/matplotlib/contour.py b/lib/matplotlib/contour.py
+index 144eadeae2..fe1a4b7af1 100644
+--- a/lib/matplotlib/contour.py
++++ b/lib/matplotlib/contour.py
+@@ -722,6 +722,7 @@ class ContourSet(cm.ScalarMappable, ContourLabeler):
+         """
+         self.axes = ax
+         self.levels = levels
++        self._z_is_bool = False
+         self.filled = filled
+         self.linewidths = linewidths
+         self.linestyles = linestyles
+@@ -1128,6 +1129,13 @@ class ContourSet(cm.ScalarMappable, ContourLabeler):
+                 levels_arg = args[0]
+         else:
+             levels_arg = self.levels
++        if self._z_is_bool and self.levels is None and len(args) == 0:
++            # Boolean input, default to single contour line at 0.5 for line contours,
++            # and two levels at 0 and 0.5 for filled contours.
++            if self.filled:
++                levels_arg = [0.0, 0.5]
++            else:
++                levels_arg = [0.5]
+         if isinstance(levels_arg, Integral):
+             self.levels = self._autolev(levels_arg)
+         else:
+@@ -1447,10 +1455,20 @@ class QuadContourSet(ContourSet):
+             fn = 'contour'
+         nargs = len(args)
+         if nargs <= 2:
+-            z = ma.asarray(args[0], dtype=np.float64)
++            orig_z = args[0]
++            z = ma.asarray(orig_z, dtype=np.float64)
++            if hasattr(orig_z, "dtype") and np.issubdtype(orig_z.dtype, np.bool_):
++                self._z_is_bool = True
++            else:
++                self._z_is_bool = False
+             x, y = self._initialize_x_y(z)
+             args = args[1:]
+         elif nargs <= 4:
++            orig_z = args[2]
++            if hasattr(orig_z, "dtype") and np.issubdtype(orig_z.dtype, np.bool_):
++                self._z_is_bool = True
++            else:
++                self._z_is_bool = False
+             x, y, z = self._check_xyz(args[:3], kwargs)
+             args = args[3:]
+         else:

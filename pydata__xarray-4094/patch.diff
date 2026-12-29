@@ -1,0 +1,18 @@
+diff --git a/xarray/core/dataarray.py b/xarray/core/dataarray.py
+index b0df8749..a61f94ce 100644
+--- a/xarray/core/dataarray.py
++++ b/xarray/core/dataarray.py
+@@ -1961,8 +1961,11 @@ class DataArray(AbstractArray, DataWithCoords):
+         # pull variables out of datarray
+         data_dict = {}
+         for k in variables:
+-            data_dict[k] = self.sel({variable_dim: k}).squeeze(drop=True)
+-
++            var = self.sel({variable_dim: k}).squeeze(drop=True)
++            if dim in var.coords and dim not in var.dims:
++                var = var.drop_vars(dim)
++            data_dict[k] = var
++        
+         # unstacked dataset
+         return Dataset(data_dict)
+ 

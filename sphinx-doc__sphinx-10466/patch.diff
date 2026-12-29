@@ -1,0 +1,53 @@
+diff --git a/sphinx/builders/gettext.py b/sphinx/builders/gettext.py
+index e8bc547b7..4c6682a16 100644
+--- a/sphinx/builders/gettext.py
++++ b/sphinx/builders/gettext.py
+@@ -32,8 +32,22 @@ class Message:
+     """An entry of translatable message."""
+     def __init__(self, text: str, locations: List[Tuple[str, int]], uuids: List[str]):
+         self.text = text
+-        self.locations = locations
+-        self.uuids = uuids
++        # deduplicate locations while preserving order
++        seen = set()
++        unique_locations = []
++        for loc in locations:
++            if loc not in seen:
++                seen.add(loc)
++                unique_locations.append(loc)
++        self.locations = unique_locations
++        # deduplicate uuids while preserving order
++        seen_uuid = set()
++        unique_uuids = []
++        for uid in uuids:
++            if uid not in seen_uuid:
++                seen_uuid.add(uid)
++                unique_uuids.append(uid)
++        self.uuids = unique_uuids
+ 
+ 
+ class Catalog:
+@@ -57,10 +71,19 @@ class Catalog:
+ 
+     def __iter__(self) -> Generator[Message, None, None]:
+         for message in self.messages:
+-            positions = [(source, line) for source, line, uuid in self.metadata[message]]
+-            uuids = [uuid for source, line, uuid in self.metadata[message]]
+-            yield Message(message, positions, uuids)
+-
++            locations = []
++            seen_locations = set()
++            uuids = []
++            seen_uuids = set()
++            for source, line, uuid in self.metadata[message]:
++                loc = (source, line)
++                if loc not in seen_locations:
++                    locations.append(loc)
++                    seen_locations.add(loc)
++                if uuid not in seen_uuids:
++                    uuids.append(uuid)
++                    seen_uuids.add(uuid)
++            yield Message(message, locations, uuids)
+ 
+ class MsgOrigin:
+     """

@@ -1,0 +1,76 @@
+diff --git a/sphinx/directives/other.py b/sphinx/directives/other.py
+index 35e16e623..c52d8f70d 100644
+--- a/sphinx/directives/other.py
++++ b/sphinx/directives/other.py
+@@ -116,9 +116,22 @@ class TocTree(SphinxDirective):
+                         break
+                 # absolutize filenames
+                 docname = docname_join(self.env.docname, docname)
++                # check if this is a special label (genindex, modindex, search)
++                original_docname = docname
++                std = self.env.domains.get('std')
++                if std and (original_docname in std.labels or original_docname in std.anonlabels):
++                    # Map to target docname
++                    if original_docname in std.labels:
++                        target_docname, labelid, sectname = std.labels[original_docname]
++                    else:
++                        target_docname, labelid = std.anonlabels[original_docname]
++                    docname = target_docname
++                    special = True
++                else:
++                    special = False
+                 if url_re.match(ref) or ref == 'self':
+                     toctree['entries'].append((title, ref))
+-                elif docname not in self.env.found_docs:
++                elif not special and docname not in self.env.found_docs:
+                     if excluded(self.env.doc2path(docname, False)):
+                         message = __('toctree contains reference to excluded document %r')
+                         subtype = 'excluded'
+@@ -133,7 +146,8 @@ class TocTree(SphinxDirective):
+                     if docname in all_docnames:
+                         all_docnames.remove(docname)
+                     else:
+-                        logger.warning(__('duplicated entry found in toctree: %s'), docname,
++                        if not special:
++                            logger.warning(__('duplicated entry found in toctree: %s'), docname,
+                                        location=toctree)
+ 
+                     toctree['entries'].append((title, docname))
+diff --git a/sphinx/environment/adapters/toctree.py b/sphinx/environment/adapters/toctree.py
+index 9678e3c7c..f2060a61d 100644
+--- a/sphinx/environment/adapters/toctree.py
++++ b/sphinx/environment/adapters/toctree.py
+@@ -76,6 +76,7 @@ class TocTree:
+         toctree_ancestors = self.get_toctree_ancestors(docname)
+         included = Matcher(self.env.config.include_patterns)
+         excluded = Matcher(self.env.config.exclude_patterns)
++        std = self.env.get_domain('std')
+ 
+         def _toctree_add_classes(node: Element, depth: int) -> None:
+             """Add 'toctree-l%d' and 'current' classes to the toctree."""
+@@ -139,6 +140,25 @@ class TocTree:
+                         item = nodes.list_item('', para)
+                         # don't show subitems
+                         toc = nodes.bullet_list('', item)
++                    elif ref in std.labels or ref in std.anonlabels:
++                        # Special labels: genindex, modindex, search
++                        if ref in std.labels:
++                            target_docname, labelid, sectname = std.labels[ref]
++                        else:
++                            target_docname, labelid = std.anonlabels[ref]
++                            sectname = ''
++                        if title is None:
++                            title = sectname
++                        # Create a reference similar to 'self' but with target_docname
++                        refdoc = target_docname
++                        reference = nodes.reference('', '', internal=True,
++                            refuri=target_docname,
++                            anchorname='',
++                            *[nodes.Text(title)])
++                        para = addnodes.compact_paragraph('', '', reference)
++                        item = nodes.list_item('', para)
++                        toc = nodes.bullet_list('', item)
++                        # No subitems
+                     else:
+                         if ref in parents:
+                             logger.warning(__('circular toctree references '

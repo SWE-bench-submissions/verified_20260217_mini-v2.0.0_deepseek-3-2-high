@@ -1,0 +1,49 @@
+diff --git a/django/contrib/staticfiles/storage.py b/django/contrib/staticfiles/storage.py
+index 494890cc23..c729b6fd98 100644
+--- a/django/contrib/staticfiles/storage.py
++++ b/django/contrib/staticfiles/storage.py
+@@ -228,15 +228,27 @@ class HashedFilesMixin:
+         ]
+         # Do a single pass first. Post-process all files once, then repeat for
+         # adjustable files.
++        results = {}
+         for name, hashed_name, processed, _ in self._post_process(paths, adjustable_paths, hashed_files):
+-            yield name, hashed_name, processed
++            if isinstance(processed, Exception):
++                yield name, hashed_name, processed
++            else:
++                results[name] = (hashed_name, processed)
+ 
+         paths = {path: paths[path] for path in adjustable_paths}
+ 
+         for i in range(self.max_post_process_passes):
+             substitutions = False
+             for name, hashed_name, processed, subst in self._post_process(paths, adjustable_paths, hashed_files):
+-                yield name, hashed_name, processed
++                if isinstance(processed, Exception):
++                    yield name, hashed_name, processed
++                else:
++                    # Update result for this file (keep latest hashed_name, combine processed flags)
++                    if name in results:
++                        old_hash, old_processed = results[name]
++                        results[name] = (hashed_name, old_processed or processed)
++                    else:
++                        results[name] = (hashed_name, processed)
+                 substitutions = substitutions or subst
+ 
+             if not substitutions:
+@@ -245,9 +257,14 @@ class HashedFilesMixin:
+         if substitutions:
+             yield 'All', None, RuntimeError('Max post-process passes exceeded.')
+ 
++        # Yield accumulated results
++        for name, (hashed_name, processed) in results.items():
++            yield name, hashed_name, processed
++
+         # Store the processed paths
+         self.hashed_files.update(hashed_files)
+ 
++
+     def _post_process(self, paths, adjustable_paths, hashed_files):
+         # Sort the files by directory level
+         def path_level(name):

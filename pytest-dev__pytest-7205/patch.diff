@@ -1,0 +1,29 @@
+diff --git a/src/_pytest/setuponly.py b/src/_pytest/setuponly.py
+index c9cc589ff..6a0eae714 100644
+--- a/src/_pytest/setuponly.py
++++ b/src/_pytest/setuponly.py
+@@ -43,6 +43,15 @@ def pytest_fixture_post_finalizer(fixturedef) -> None:
+                 del fixturedef.cached_param
+ 
+ 
++def _format_param(param):
++    """Format a parameter value for display, avoiding BytesWarning."""
++    if isinstance(param, (bytes, bytearray, memoryview)):
++        # Use repr to avoid BytesWarning, as repr(bytes) is safe
++        return repr(param)
++    else:
++        return str(param)
++
++
+ def _show_fixture_action(fixturedef, msg):
+     config = fixturedef._fixturemanager.config
+     capman = config.pluginmanager.getplugin("capturemanager")
+@@ -66,7 +75,7 @@ def _show_fixture_action(fixturedef, msg):
+             tw.write(" (fixtures used: {})".format(", ".join(deps)))
+ 
+     if hasattr(fixturedef, "cached_param"):
+-        tw.write("[{}]".format(fixturedef.cached_param))
++        tw.write("[{}]".format(_format_param(fixturedef.cached_param)))
+ 
+     tw.flush()
+ 

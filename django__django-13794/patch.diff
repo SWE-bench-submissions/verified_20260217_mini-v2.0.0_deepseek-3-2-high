@@ -1,0 +1,33 @@
+diff --git a/django/template/defaultfilters.py b/django/template/defaultfilters.py
+index 1c844580c6..e3eca1626b 100644
+--- a/django/template/defaultfilters.py
++++ b/django/template/defaultfilters.py
+@@ -679,10 +679,26 @@ def add(value, arg):
+     except (ValueError, TypeError):
+         try:
+             return value + arg
++        except TypeError:
++            # Handle lazy objects
++            from django.utils.functional import Promise
++            if isinstance(value, Promise) or isinstance(arg, Promise):
++                # Evaluate lazy objects
++                try:
++                    if isinstance(value, Promise) and hasattr(value, '_proxy____cast'):
++                        value = value._proxy____cast()
++                    if isinstance(arg, Promise) and hasattr(arg, '_proxy____cast'):
++                        arg = arg._proxy____cast()
++                except Exception:
++                    pass
++                # Retry concatenation with evaluated values
++                try:
++                    return value + arg
++                except Exception:
++                    return ''
++            return ''
+         except Exception:
+             return ''
+-
+-
+ @register.filter(is_safe=False)
+ def get_digit(value, arg):
+     """

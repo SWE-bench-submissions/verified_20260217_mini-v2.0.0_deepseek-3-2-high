@@ -1,0 +1,32 @@
+diff --git a/sympy/core/numbers.py b/sympy/core/numbers.py
+index 79f6a7d165..18d64924f6 100644
+--- a/sympy/core/numbers.py
++++ b/sympy/core/numbers.py
+@@ -1382,14 +1382,17 @@ def __int__(self):
+ 
+     def __eq__(self, other):
+         from sympy.logic.boolalg import Boolean
++        # Handle Python bool before sympification
++        if isinstance(other, bool):
++            other = int(other)
+         try:
+             other = _sympify(other)
+         except SympifyError:
+             return NotImplemented
+-        if not self:
+-            return not other
+         if isinstance(other, Boolean):
+             return False
++        if not self:
++            return not other
+         if other.is_NumberSymbol:
+             if other.is_irrational:
+                 return False
+@@ -1409,7 +1412,6 @@ def __eq__(self, other):
+             ompf = other._as_mpf_val(self._prec)
+             return bool(mlib.mpf_eq(self._mpf_, ompf))
+         return False    # Float != non-Number
+-
+     def __ne__(self, other):
+         return not self == other
+ 

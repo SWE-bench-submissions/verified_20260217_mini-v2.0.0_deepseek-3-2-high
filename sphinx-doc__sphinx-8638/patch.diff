@@ -1,0 +1,101 @@
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+index 000e2e8d3..68d8da812 100644
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -1144,40 +1144,74 @@ class PythonDomain(Domain):
+             else:
+                 objtypes = self.objtypes_for_role(type)
+             if objtypes is not None:
+-                if modname and classname:
+-                    fullname = modname + '.' + classname + '.' + name
++                # Determine search scope prefix
++                if classname is not None:
++                    # Search within class scope only
++                    if modname:
++                        prefix = modname + '.' + classname + '.'
++                    else:
++                        prefix = classname + '.'
++                elif modname is not None:
++                    # Search within module scope only
++                    prefix = modname + '.'
++                else:
++                    # Search global scope
++                    prefix = ''
++                # First, try exact match within prefix
++                if prefix:
++                    fullname = prefix + name
+                     if fullname in self.objects and self.objects[fullname].objtype in objtypes:
+                         newname = fullname
+-                if not newname:
+-                    if modname and modname + '.' + name in self.objects and \
+-                       self.objects[modname + '.' + name].objtype in objtypes:
+-                        newname = modname + '.' + name
+-                    elif name in self.objects and self.objects[name].objtype in objtypes:
++                else:
++                    # No prefix, try global exact match
++                    if name in self.objects and self.objects[name].objtype in objtypes:
+                         newname = name
++                # If still no match, perform fuzzy search within the same scope
++                if newname is None:
++                    searchname = '.' + name
++                    if prefix:
++                        matches = [(oname, self.objects[oname]) for oname in self.objects
++                                   if oname.startswith(prefix) and oname.endswith(searchname) and
++                                   self.objects[oname].objtype in objtypes]
+                     else:
+-                        # "fuzzy" searching mode
+-                        searchname = '.' + name
+                         matches = [(oname, self.objects[oname]) for oname in self.objects
+                                    if oname.endswith(searchname) and
+                                    self.objects[oname].objtype in objtypes]
+         else:
+             # NOTE: searching for exact match, object type is not considered
+-            if name in self.objects:
+-                newname = name
+-            elif type == 'mod':
+-                # only exact matches allowed for modules
+-                return []
+-            elif classname and classname + '.' + name in self.objects:
+-                newname = classname + '.' + name
+-            elif modname and modname + '.' + name in self.objects:
+-                newname = modname + '.' + name
+-            elif modname and classname and \
+-                    modname + '.' + classname + '.' + name in self.objects:
+-                newname = modname + '.' + classname + '.' + name
++            # Determine search scope prefix (similar to above but without objtypes)
++            if classname is not None:
++                # Search within class scope only
++                if modname:
++                    prefix = modname + '.' + classname + '.'
++                else:
++                    prefix = classname + '.'
++            elif modname is not None:
++                # Search within module scope only
++                prefix = modname + '.'
++            else:
++                prefix = ''
++            if prefix:
++                fullname = prefix + name
++                if fullname in self.objects:
++                    newname = fullname
++            else:
++                if name in self.objects:
++                    newname = name
++            # If still no match, try other combos (original fallbacks) but only if
++            # we haven't already restricted the search scope (i.e., classname is None).
++            if newname is None and classname is None:
++                if type == 'mod':
++                    # only exact matches allowed for modules
++                    return []
++                elif modname and modname + '.' + name in self.objects:
++                    newname = modname + '.' + name
++                elif name in self.objects:
++                    newname = name
++                # Note: classname is None, so no classname combos
+         if newname is not None:
+             matches.append((newname, self.objects[newname]))
+         return matches
+-
+     def resolve_xref(self, env: BuildEnvironment, fromdocname: str, builder: Builder,
+                      type: str, target: str, node: pending_xref, contnode: Element
+                      ) -> Element:

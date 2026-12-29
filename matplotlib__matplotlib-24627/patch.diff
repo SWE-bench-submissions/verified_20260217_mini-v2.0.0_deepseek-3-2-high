@@ -1,0 +1,60 @@
+diff --git a/lib/matplotlib/axes/_base.py b/lib/matplotlib/axes/_base.py
+index 90b0bf117e..c7a46dd5e0 100644
+--- a/lib/matplotlib/axes/_base.py
++++ b/lib/matplotlib/axes/_base.py
+@@ -1308,12 +1308,21 @@ class _AxesBase(martist.Artist):
+         self._get_patches_for_fill = _process_plot_var_args(self, 'fill')
+ 
+         self._gridOn = mpl.rcParams['axes.grid']
++        # Remove children artists from axes
++        for child in list(self._children):
++            child.remove()
+         self._children = []
+         self._mouseover_set = _OrderedSet()
++        # Remove child axes
++        if hasattr(self, "child_axes"):
++            for child_ax in list(self.child_axes):
++                child_ax.axes = None
++                self.child_axes.remove(child_ax)
+         self.child_axes = []
+         self._current_image = None  # strictly for pyplot via _sci, _gci
+         self._projection_init = None  # strictly for pyplot.subplot
+         self.legend_ = None
++        # Clear containers list (artists already removed via children)
+         self.containers = []
+ 
+         self.grid(False)  # Disable grid on init to use rcParameter
+diff --git a/lib/matplotlib/figure.py b/lib/matplotlib/figure.py
+index 6c18ba1a64..d2939a27e8 100644
+--- a/lib/matplotlib/figure.py
++++ b/lib/matplotlib/figure.py
+@@ -949,11 +949,29 @@ default: %(va)s
+             ax.clear()
+             self.delaxes(ax)  # Remove ax from self._axstack.
+ 
++        # Remove artists
++        for artist in list(self.artists):
++            artist.remove()
+         self.artists = []
++        # Remove lines
++        for line in list(self.lines):
++            line.remove()
+         self.lines = []
++        # Remove patches
++        for patch in list(self.patches):
++            patch.remove()
+         self.patches = []
++        # Remove texts
++        for text in list(self.texts):
++            text.remove()
+         self.texts = []
++        # Remove images
++        for image in list(self.images):
++            image.remove()
+         self.images = []
++        # Remove legends
++        for legend in list(self.legends):
++            legend.remove()
+         self.legends = []
+         if not keep_observers:
+             self._axobservers = cbook.CallbackRegistry()

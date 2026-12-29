@@ -1,0 +1,20 @@
+diff --git a/astropy/units/quantity.py b/astropy/units/quantity.py
+index b98abfafb..8c6822c6b 100644
+--- a/astropy/units/quantity.py
++++ b/astropy/units/quantity.py
+@@ -667,7 +667,14 @@ class Quantity(np.ndarray):
+         arrays = []
+         for input_, converter in zip(inputs, converters):
+             input_ = getattr(input_, "value", input_)
+-            arrays.append(converter(input_) if converter else input_)
++            converted = input_
++            if converter is not None:
++                try:
++                    converted = converter(input_)
++                except ValueError:
++                    # Cannot convert this input; maybe it's not numeric
++                    return NotImplemented
++            arrays.append(converted)
+ 
+         # Call our superclass's __array_ufunc__
+         result = super().__array_ufunc__(function, method, *arrays, **kwargs)

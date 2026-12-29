@@ -1,0 +1,22 @@
+diff --git a/sphinx/ext/viewcode.py b/sphinx/ext/viewcode.py
+index a7d52a91c..f646cc479 100644
+--- a/sphinx/ext/viewcode.py
++++ b/sphinx/ext/viewcode.py
+@@ -138,6 +138,8 @@ def missing_reference(app: Sphinx, env: BuildEnvironment, node: Element, contnod
+                       ) -> Optional[Node]:
+     # resolve our "viewcode" reference nodes -- they need special treatment
+     if node['reftype'] == 'viewcode':
++        if app.builder.name.startswith("epub") and not env.config.viewcode_enable_epub:
++            return None
+         return make_refnode(app.builder, node['refdoc'], node['reftarget'],
+                             node['refid'], contnode)
+ 
+@@ -180,6 +182,8 @@ def should_generate_module_page(app: Sphinx, modname: str) -> bool:
+ 
+ def collect_pages(app: Sphinx) -> Generator[Tuple[str, Dict[str, Any], str], None, None]:
+     env = app.builder.env
++    if app.builder.name.startswith("epub") and not env.config.viewcode_enable_epub:
++        return
+     if not hasattr(env, '_viewcode_modules'):
+         return
+     highlighter = app.builder.highlighter  # type: ignore

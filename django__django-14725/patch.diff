@@ -1,0 +1,84 @@
+diff --git a/django/forms/formsets.py b/django/forms/formsets.py
+index 75b0646512..e01a4e23fa 100644
+--- a/django/forms/formsets.py
++++ b/django/forms/formsets.py
+@@ -58,6 +58,7 @@ class BaseFormSet(RenderableFormMixin):
+             'ManagementForm data is missing or has been tampered with. Missing fields: '
+             '%(field_names)s. You may need to file a bug report if the issue persists.'
+         ),
++        'cannot_add': _('Adding new objects is not allowed.'),
+     }
+     template_name = 'django/forms/formsets/default.html'
+     template_name_p = 'django/forms/formsets/p.html'
+@@ -403,6 +404,15 @@ class BaseFormSet(RenderableFormMixin):
+                     "Please submit at least %d forms.", self.min_num) % self.min_num,
+                     code='too_few_forms')
+             # Give self.clean() a chance to do cross-form validation.
++            # Validate that no extra forms have data when can_add is False
++            if not self.can_add:
++                extra_forms_with_data = 0
++                for i, form in enumerate(self.forms):
++                    if i >= self.initial_form_count():
++                        if form.has_changed() and not (self.can_delete and self._should_delete_form(form)):
++                            extra_forms_with_data += 1
++                if extra_forms_with_data > 0:
++                    raise ValidationError(self.error_messages['cannot_add'], code='cannot_add')
+             self.clean()
+         except ValidationError as e:
+             self._non_form_errors = self.error_class(
+@@ -478,7 +488,7 @@ class BaseFormSet(RenderableFormMixin):
+ def formset_factory(form, formset=BaseFormSet, extra=1, can_order=False,
+                     can_delete=False, max_num=None, validate_max=False,
+                     min_num=None, validate_min=False, absolute_max=None,
+-                    can_delete_extra=True, renderer=None):
++                    can_add=True, can_delete_extra=True, renderer=None):
+     """Return a FormSet for the given form class."""
+     if min_num is None:
+         min_num = DEFAULT_MIN_NUM
+@@ -499,6 +509,7 @@ def formset_factory(form, formset=BaseFormSet, extra=1, can_order=False,
+         'can_order': can_order,
+         'can_delete': can_delete,
+         'can_delete_extra': can_delete_extra,
++        'can_add': can_add,
+         'min_num': min_num,
+         'max_num': max_num,
+         'absolute_max': absolute_max,
+diff --git a/django/forms/models.py b/django/forms/models.py
+index 7effb202e3..43fb997c9c 100644
+--- a/django/forms/models.py
++++ b/django/forms/models.py
+@@ -875,7 +875,7 @@ def modelformset_factory(model, form=ModelForm, formfield_callback=None,
+                          widgets=None, validate_max=False, localized_fields=None,
+                          labels=None, help_texts=None, error_messages=None,
+                          min_num=None, validate_min=False, field_classes=None,
+-                         absolute_max=None, can_delete_extra=True, renderer=None):
++                         absolute_max=None, can_add=True, can_delete_extra=True, renderer=None):
+     """Return a FormSet class for the given Django model class."""
+     meta = getattr(form, 'Meta', None)
+     if (getattr(meta, 'fields', fields) is None and
+@@ -893,7 +893,7 @@ def modelformset_factory(model, form=ModelForm, formfield_callback=None,
+     FormSet = formset_factory(form, formset, extra=extra, min_num=min_num, max_num=max_num,
+                               can_order=can_order, can_delete=can_delete,
+                               validate_min=validate_min, validate_max=validate_max,
+-                              absolute_max=absolute_max, can_delete_extra=can_delete_extra,
++                              absolute_max=absolute_max, can_add=can_add, can_delete_extra=can_delete_extra,
+                               renderer=renderer)
+     FormSet.model = model
+     return FormSet
+@@ -1076,7 +1076,7 @@ def inlineformset_factory(parent_model, model, form=ModelForm,
+                           widgets=None, validate_max=False, localized_fields=None,
+                           labels=None, help_texts=None, error_messages=None,
+                           min_num=None, validate_min=False, field_classes=None,
+-                          absolute_max=None, can_delete_extra=True, renderer=None):
++                          absolute_max=None, can_add=True, can_delete_extra=True, renderer=None):
+     """
+     Return an ``InlineFormSet`` for the given kwargs.
+ 
+@@ -1107,6 +1107,7 @@ def inlineformset_factory(parent_model, model, form=ModelForm,
+         'error_messages': error_messages,
+         'field_classes': field_classes,
+         'absolute_max': absolute_max,
++        'can_add': can_add,
+         'can_delete_extra': can_delete_extra,
+         'renderer': renderer,
+     }

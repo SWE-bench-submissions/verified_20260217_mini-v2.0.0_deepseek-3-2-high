@@ -1,0 +1,73 @@
+diff --git a/sympy/geometry/point.py b/sympy/geometry/point.py
+index 593048464..6ab68bffa 100644
+--- a/sympy/geometry/point.py
++++ b/sympy/geometry/point.py
+@@ -266,8 +266,24 @@ def distance(self, p):
+         sqrt(x**2 + y**2)
+ 
+         """
+-        return sqrt(sum([(a - b)**2 for a, b in zip(
+-            self.args, p.args if isinstance(p, Point) else p)]))
++        if isinstance(p, Point):
++            p_coords = p.args
++        else:
++            p_coords = p
++        n_self = len(self.args)
++        n_p = len(p_coords)
++        if n_self == n_p:
++            return sqrt(sum((a - b)**2 for a, b in zip(self.args, p_coords)))
++        # Pad missing coordinates with zeros
++        if n_self < n_p:
++            # pad self with zeros
++            self_padded = list(self.args) + [S.Zero] * (n_p - n_self)
++            p_padded = p_coords
++        else:
++            # pad p with zeros
++            self_padded = self.args
++            p_padded = list(p_coords) + [S.Zero] * (n_self - n_p)
++        return sqrt(sum((a - b)**2 for a, b in zip(self_padded, p_padded)))
+ 
+     def taxicab_distance(self, p):
+         """The Taxicab Distance from self to point p.
+@@ -300,7 +316,18 @@ def taxicab_distance(self, p):
+ 
+         """
+         p = Point(p)
+-        return sum(abs(a - b) for a, b in zip(self.args, p.args))
++        n_self = len(self.args)
++        n_p = len(p.args)
++        if n_self == n_p:
++            return sum(abs(a - b) for a, b in zip(self.args, p.args))
++        # Pad missing coordinates with zeros
++        if n_self < n_p:
++            self_padded = list(self.args) + [S.Zero] * (n_p - n_self)
++            p_padded = p.args
++        else:
++            self_padded = self.args
++            p_padded = list(p.args) + [S.Zero] * (n_self - n_p)
++        return sum(abs(a - b) for a, b in zip(self_padded, p_padded))
+ 
+     def midpoint(self, p):
+         """The midpoint between self and point p.
+@@ -329,7 +356,20 @@ def midpoint(self, p):
+         Point2D(7, 3)
+ 
+         """
+-        return Point([simplify((a + b)*S.Half) for a, b in zip(self.args, p.args)])
++        n_self = len(self.args)
++        n_p = len(p.args)
++        if n_self == n_p:
++            return Point([simplify((a + b)*S.Half) for a, b in zip(self.args, p.args)])
++        # Pad missing coordinates with zeros
++        if n_self < n_p:
++            # pad self with zeros
++            self_padded = list(self.args) + [S.Zero] * (n_p - n_self)
++            p_padded = p.args
++        else:
++            # pad p with zeros
++            self_padded = self.args
++            p_padded = list(p.args) + [S.Zero] * (n_self - n_p)
++        return Point([simplify((a + b)*S.Half) for a, b in zip(self_padded, p_padded)])
+ 
+     def evalf(self, prec=None, **options):
+         """Evaluate the coordinates of the point.

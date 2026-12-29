@@ -1,0 +1,98 @@
+diff --git a/pylint/config/argument.py b/pylint/config/argument.py
+index 30a5fd175..61b6fe4e5 100644
+--- a/pylint/config/argument.py
++++ b/pylint/config/argument.py
+@@ -111,18 +111,70 @@ def _regex_transformer(value: str) -> Pattern[str]:
+         raise argparse.ArgumentTypeError(msg) from e
+ 
+ 
++
++def _regexp_csv_splitter(value: str) -> list[str]:
++    """Split a comma separated list of regex patterns, ignoring commas inside brackets/parentheses/braces."""
++    parts = []
++    current = []
++    stack = []  # track opening chars: '(' '[' '{'
++    i = 0
++    escaped = False
++    while i < len(value):
++        ch = value[i]
++        if ch == '\\' and not escaped:
++            escaped = True
++            current.append(ch)
++            i += 1
++            continue
++        if escaped:
++            escaped = False
++            current.append(ch)
++            i += 1
++            continue
++        if ch == ',' and not stack:
++            # delimiter
++            part = ''.join(current).strip()
++            if part:
++                parts.append(part)
++            current = []
++            i += 1
++            continue
++        if ch == '(':
++            stack.append('(')
++        elif ch == ')':
++            if stack and stack[-1] == '(':
++                stack.pop()
++        elif ch == '[':
++            stack.append('[')
++        elif ch == ']':
++            if stack and stack[-1] == '[':
++                stack.pop()
++        elif ch == '{':
++            stack.append('{')
++        elif ch == '}':
++            if stack and stack[-1] == '{':
++                stack.pop()
++        current.append(ch)
++        i += 1
++    if current:
++        part = ''.join(current).strip()
++        if part:
++            parts.append(part)
++    return parts
++
+ def _regexp_csv_transfomer(value: str) -> Sequence[Pattern[str]]:
+     """Transforms a comma separated list of regular expressions."""
+     patterns: list[Pattern[str]] = []
+-    for pattern in _csv_transformer(value):
++    for pattern in _regexp_csv_splitter(value):
+         patterns.append(_regex_transformer(pattern))
+     return patterns
+ 
+ 
++
+ def _regexp_paths_csv_transfomer(value: str) -> Sequence[Pattern[str]]:
+     """Transforms a comma separated list of regular expressions paths."""
+     patterns: list[Pattern[str]] = []
+-    for pattern in _csv_transformer(value):
++    for pattern in _regexp_csv_splitter(value):
+         patterns.append(
+             re.compile(
+                 str(pathlib.PureWindowsPath(pattern)).replace("\\", "\\\\")
+@@ -133,6 +185,7 @@ def _regexp_paths_csv_transfomer(value: str) -> Sequence[Pattern[str]]:
+     return patterns
+ 
+ 
++
+ _TYPE_TRANSFORMERS: dict[str, Callable[[str], _ArgumentTypes]] = {
+     "choice": str,
+     "csv": _csv_transformer,
+diff --git a/tests/config/test_config.py b/tests/config/test_config.py
+index 83c8b072e..11fc3a0f8 100644
+--- a/tests/config/test_config.py
++++ b/tests/config/test_config.py
+@@ -137,7 +137,7 @@ def test_csv_regex_error(capsys: CaptureFixture) -> None:
+     """
+     with pytest.raises(SystemExit):
+         Run(
+-            [str(EMPTY_MODULE), r"--bad-names-rgx=(foo{1,3})"],
++            [str(EMPTY_MODULE), r"--bad-names-rgx=(foo{1"],
+             exit=False,
+         )
+     output = capsys.readouterr()

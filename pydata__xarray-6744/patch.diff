@@ -1,0 +1,36 @@
+diff --git a/xarray/core/rolling.py b/xarray/core/rolling.py
+index aef290f6..be0ff5da 100644
+--- a/xarray/core/rolling.py
++++ b/xarray/core/rolling.py
+@@ -270,17 +270,20 @@ class DataArrayRolling(Rolling["DataArray"]):
+     def __iter__(self) -> Iterator[tuple[RollingKey, DataArray]]:
+         if self.ndim > 1:
+             raise ValueError("__iter__ is only supported for 1d-rolling")
+-        stops = np.arange(1, len(self.window_labels) + 1)
+-        starts = stops - int(self.window[0])
+-        starts[: int(self.window[0])] = 0
+-        for (label, start, stop) in zip(self.window_labels, starts, stops):
+-            window = self.obj.isel({self.dim[0]: slice(start, stop)})
+-
+-            counts = window.count(dim=self.dim[0])
+-            window = window.where(counts >= self.min_periods)
+-
+-            yield (label, window)
+-
++        window = self.window[0]
++        center = self.center[0]
++        offset = window - 1 if not center else window // 2
++        i = np.arange(len(self.window_labels))
++        start = i - offset
++        stop = start + window
++        # clip start to 0 and stop to len (stop exclusive)
++        start = np.maximum(start, 0)
++        stop = np.minimum(stop, len(self.window_labels))
++        for (label, start_val, stop_val) in zip(self.window_labels, start, stop):
++            window_slice = self.obj.isel({self.dim[0]: slice(start_val, stop_val)})
++            counts = window_slice.count(dim=self.dim[0])
++            window_slice = window_slice.where(counts >= self.min_periods)
++            yield (label, window_slice)
+     def construct(
+         self,
+         window_dim: Hashable | Mapping[Any, Hashable] | None = None,

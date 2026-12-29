@@ -1,0 +1,59 @@
+diff --git a/sympy/codegen/ast.py b/sympy/codegen/ast.py
+index a02714b174..507e135c4c 100644
+--- a/sympy/codegen/ast.py
++++ b/sympy/codegen/ast.py
+@@ -132,6 +132,7 @@
+ 
+ from sympy.core.relational import (Ge, Gt, Le, Lt)
+ from sympy.core import Symbol, Tuple, Dummy
++from sympy.core.symbol import Str
+ from sympy.core.basic import Basic
+ from sympy.core.expr import Expr
+ from sympy.core.numbers import Float, Integer, oo
+@@ -894,19 +895,42 @@ class String(Token):
+     String('foo')
+ 
+     """
+-    __slots__ = ('text',)
+-    not_in_args = ['text']
++    __slots__ = ('_str',)
+     is_Atom = True
+ 
+     @classmethod
+-    def _construct_text(cls, text):
++    def _construct__str(cls, text):
++        if isinstance(text, Str):
++            return text
+         if not isinstance(text, str):
+             raise TypeError("Argument text is not a string type.")
+-        return text
++        return Str(text)
++
++    @property
++    def text(self):
++        val = self._str
++        if isinstance(val, Str):
++            return val.name
++        return val
+ 
+     def _sympystr(self, printer, *args, **kwargs):
+         return self.text
+ 
++    def _sympyrepr(self, printer, *args, **kwargs):
++        # Return representation as String('foo')
++        from sympy.printing.printer import printer_context
++        with printer_context(printer, indent_level=0):
++            return "{}({!r})".format(self.__class__.__name__, self.text)
++
++    def matches(self, expr, repl_dict=None, old=False):
++        if repl_dict is None:
++            repl_dict = {}
++        if not isinstance(expr, String):
++            return None
++        if self.text != expr.text:
++            return None
++        return repl_dict
++
+ 
+ class QuotedString(String):
+     """ Represents a string which should be printed with quotes. """

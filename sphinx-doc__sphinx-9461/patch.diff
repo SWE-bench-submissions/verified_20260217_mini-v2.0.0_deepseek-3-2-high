@@ -1,0 +1,98 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+index 1cecb1f79..e77a7d12f 100644
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -2661,8 +2661,34 @@ class PropertyDocumenter(DocstringStripSignatureMixin, ClassLevelDocumenter):  #
+     @classmethod
+     def can_document_member(cls, member: Any, membername: str, isattr: bool, parent: Any
+                             ) -> bool:
+-        return inspect.isproperty(member) and isinstance(parent, ClassDocumenter)
++        # First, check if member itself is a property
++        if inspect.isproperty(member):
++            return isinstance(parent, ClassDocumenter)
++        # If not, check if raw attribute in parent class is a classmethod/staticmethod
++        # that wraps a property.
++        if isinstance(parent, ClassDocumenter):
++            raw = parent.object.__dict__.get(membername)
++            if raw is not None:
++                # Check if raw is a classmethod/staticmethod wrapping a property
++                if isinstance(raw, (classmethod, staticmethod)):
++                    wrapped = raw.__func__
++                    if isinstance(wrapped, property):
++                        return True
++        return False
+ 
++    def import_object(self, raiseerror: bool = False) -> bool:
++        ret = super().import_object(raiseerror)
++        if not ret:
++            return ret
++        raw = self.parent.object.__dict__.get(self.object_name)
++        if raw is not None:
++            # If raw is classmethod/staticmethod and its __func__ is a property
++            if isinstance(raw, (classmethod, staticmethod)):
++                wrapped = raw.__func__
++                if isinstance(wrapped, property):
++                    self._raw_descriptor = raw
++                    self.object = wrapped
++        return True
+     def document_members(self, all_members: bool = False) -> None:
+         pass
+ 
+@@ -2673,9 +2699,13 @@ class PropertyDocumenter(DocstringStripSignatureMixin, ClassLevelDocumenter):  #
+     def add_directive_header(self, sig: str) -> None:
+         super().add_directive_header(sig)
+         sourcename = self.get_sourcename()
+-        if inspect.isabstractmethod(self.object):
++        obj = self.parent.__dict__.get(self.object_name, self.object)
++        if inspect.isabstractmethod(obj):
+             self.add_line('   :abstractmethod:', sourcename)
+-
++        if inspect.isclassmethod(obj):
++            self.add_line('   :classmethod:', sourcename)
++        if inspect.isstaticmethod(obj, cls=self.parent, name=self.object_name):
++            self.add_line('   :staticmethod:', sourcename)
+         if safe_getattr(self.object, 'fget', None) and self.config.autodoc_typehints != 'none':
+             try:
+                 signature = inspect.signature(self.object.fget,
+@@ -2689,8 +2719,6 @@ class PropertyDocumenter(DocstringStripSignatureMixin, ClassLevelDocumenter):  #
+                 return None
+             except ValueError:
+                 return None
+-
+-
+ class NewTypeAttributeDocumenter(AttributeDocumenter):
+     """
+     Specialized Documenter subclass for NewTypes.
+diff --git a/sphinx/util/inspect.py b/sphinx/util/inspect.py
+index 23dd9e930..59db89f34 100644
+--- a/sphinx/util/inspect.py
++++ b/sphinx/util/inspect.py
+@@ -385,14 +385,24 @@ def iscoroutinefunction(obj: Any) -> bool:
+ 
+ def isproperty(obj: Any) -> bool:
+     """Check if the object is property."""
++    # First check if obj is a property directly
++    if isinstance(obj, property):
++        return True
++    # Check for cached_property (Python >=3.8)
+     if sys.version_info >= (3, 8):
+         from functools import cached_property  # cached_property is available since py3.8
+         if isinstance(obj, cached_property):
+             return True
+-
+-    return isinstance(obj, property)
+-
+-
++    # Check if obj is a classmethod or staticmethod wrapping a property
++    if isinstance(obj, (classmethod, staticmethod)):
++        # In Python 3.9+, classmethod can wrap descriptors.
++        # The wrapped property is stored in __wrapped__ (Python 3.10+) or __func__
++        wrapped = getattr(obj, '__wrapped__', None)
++        if wrapped is None:
++            wrapped = getattr(obj, '__func__', None)
++        if isinstance(wrapped, property):
++            return True
++    return False
+ def isgenericalias(obj: Any) -> bool:
+     """Check if the object is GenericAlias."""
+     if (hasattr(typing, '_GenericAlias') and  # only for py37+

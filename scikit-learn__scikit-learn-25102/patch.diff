@@ -1,0 +1,90 @@
+diff --git a/sklearn/utils/_set_output.py b/sklearn/utils/_set_output.py
+index 335773c6a..22323b53e 100644
+--- a/sklearn/utils/_set_output.py
++++ b/sklearn/utils/_set_output.py
+@@ -6,12 +6,15 @@ from . import check_pandas_support
+ from .._config import get_config
+ from ._available_if import available_if
+ 
++import numpy as np
++
+ 
+ def _wrap_in_pandas_container(
+     data_to_wrap,
+     *,
+     columns,
+     index=None,
++    dtypes=None,
+ ):
+     """Create a Pandas DataFrame.
+ 
+@@ -36,6 +39,11 @@ def _wrap_in_pandas_container(
+     index : array-like, default=None
+         Index for data.
+ 
++    dtypes : dict, default=None
++        Mapping from column names to dtypes. If provided and `data_to_wrap` is not
++        a DataFrame, the resulting DataFrame columns will be cast to the specified
++        dtypes. Columns not in the dictionary will keep their inferred dtypes.
++
+     Returns
+     -------
+     dataframe : DataFrame
+@@ -59,8 +67,16 @@ def _wrap_in_pandas_container(
+             data_to_wrap.index = index
+         return data_to_wrap
+ 
+-    return pd.DataFrame(data_to_wrap, index=index, columns=columns)
+-
++    df = pd.DataFrame(data_to_wrap, index=index, columns=columns)
++    if dtypes is not None:
++        for col, dtype in dtypes.items():
++            if col in df.columns:
++                try:
++                    df[col] = df[col].astype(dtype)
++                except (TypeError, ValueError):
++                    # If conversion fails, keep original dtype
++                    pass
++    return df
+ 
+ def _get_output_config(method, estimator=None):
+     """Get output config based on estimator and global configuration.
+@@ -127,13 +143,37 @@ def _wrap_data_with_container(method, data_to_wrap, original_input, estimator):
+         return data_to_wrap
+ 
+     # dense_config == "pandas"
++    # Compute dtypes to preserve from original_input if possible
++    dtypes = None
++    pd = check_pandas_support("Setting output container to 'pandas'")
++    if isinstance(original_input, pd.DataFrame) and not isinstance(data_to_wrap, pd.DataFrame):
++        # original_input is a DataFrame, data_to_wrap is not a DataFrame
++        # Get column names from estimator
++        columns = estimator.get_feature_names_out
++        if callable(columns):
++            try:
++                columns = columns()
++            except Exception:
++                columns = None
++        if columns is not None:
++            if isinstance(columns, np.ndarray):
++                columns = columns.tolist()
++            # Map column names to original dtypes
++            dtypes_dict = {}
++            original_dtypes = original_input.dtypes
++            for col in columns:
++                if col in original_dtypes:
++                    dtypes_dict[col] = original_dtypes[col]
++            if dtypes_dict:
++                dtypes = dtypes_dict
++    
+     return _wrap_in_pandas_container(
+         data_to_wrap=data_to_wrap,
+         index=getattr(original_input, "index", None),
+         columns=estimator.get_feature_names_out,
++        dtypes=dtypes,
+     )
+ 
+-
+ def _wrap_method_output(f, method):
+     """Wrapper used by `_SetOutputMixin` to automatically wrap methods."""
+ 

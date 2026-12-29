@@ -1,0 +1,42 @@
+diff --git a/src/_pytest/nodes.py b/src/_pytest/nodes.py
+index 560548aea..b59e2e193 100644
+--- a/src/_pytest/nodes.py
++++ b/src/_pytest/nodes.py
+@@ -281,6 +281,23 @@ class Node(metaclass=NodeMeta):
+             self.own_markers.append(marker_.mark)
+         else:
+             self.own_markers.insert(0, marker_.mark)
++        self._invalidate_marker_cache()
++
++
++    def _invalidate_marker_cache(self) -> None:
++        """Clear cached marker evaluation results."""
++        try:
++            from _pytest.skipping import xfailed_key, skipped_by_mark_key, unexpectedsuccess_key
++        except ImportError:
++            pass
++        else:
++            store = self._store
++            if xfailed_key in store:
++                del store[xfailed_key]
++            if skipped_by_mark_key in store:
++                del store[skipped_by_mark_key]
++            if unexpectedsuccess_key in store:
++                del store[unexpectedsuccess_key]
+ 
+     def iter_markers(self, name: Optional[str] = None) -> Iterator[Mark]:
+         """
+diff --git a/src/_pytest/skipping.py b/src/_pytest/skipping.py
+index 335e10996..8bbea6480 100644
+--- a/src/_pytest/skipping.py
++++ b/src/_pytest/skipping.py
+@@ -262,6 +262,9 @@ def pytest_runtest_makereport(item: Item, call: CallInfo[None]):
+     outcome = yield
+     rep = outcome.get_result()
+     xfailed = item._store.get(xfailed_key, None)
++    if xfailed is None:
++        xfailed = evaluate_xfail_marks(item)
++        item._store[xfailed_key] = xfailed
+     # unittest special case, see setting of unexpectedsuccess_key
+     if unexpectedsuccess_key in item._store and rep.when == "call":
+         reason = item._store[unexpectedsuccess_key]

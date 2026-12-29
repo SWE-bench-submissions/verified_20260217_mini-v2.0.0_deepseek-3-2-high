@@ -1,0 +1,39 @@
+diff --git a/lib/matplotlib/category.py b/lib/matplotlib/category.py
+index c823b68fd9..b3a23e2157 100644
+--- a/lib/matplotlib/category.py
++++ b/lib/matplotlib/category.py
+@@ -53,6 +53,9 @@ class StrCategoryConverter(units.ConversionInterface):
+         StrCategoryConverter._validate_unit(unit)
+         # dtype = object preserves numerical pass throughs
+         values = np.atleast_1d(np.array(value, dtype=object))
++        # If there are no values, return an empty float array.
++        if values.size == 0:
++            return np.array([], dtype=float)
+         # pass through sequence of non binary numbers
+         with _api.suppress_matplotlib_deprecation_warning():
+             is_numlike = all(units.ConversionInterface.is_numlike(v)
+diff --git a/lib/matplotlib/units.py b/lib/matplotlib/units.py
+index f0a0072abf..028d1ecbcf 100644
+--- a/lib/matplotlib/units.py
++++ b/lib/matplotlib/units.py
+@@ -65,10 +65,11 @@ def _is_natively_supported(x):
+             if thisx is ma.masked:
+                 continue
+             return isinstance(thisx, Number) and not isinstance(thisx, Decimal)
++        # No non-masked elements found; treat as natively supported.
++        return True
+     else:
+         return isinstance(x, Number) and not isinstance(x, Decimal)
+ 
+-
+ class AxisInfo:
+     """
+     Information to support default axis labeling, tick labeling, and limits.
+@@ -145,6 +146,7 @@ class ConversionInterface:
+                 if thisx is ma.masked:
+                     continue
+                 return isinstance(thisx, Number)
++            return False
+         else:
+             return isinstance(x, Number)
+ 

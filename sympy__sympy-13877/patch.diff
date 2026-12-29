@@ -1,0 +1,70 @@
+diff --git a/sympy/core/exprtools.py b/sympy/core/exprtools.py
+index 4e0de9ec1..54dc2f89a 100644
+--- a/sympy/core/exprtools.py
++++ b/sympy/core/exprtools.py
+@@ -1176,9 +1176,15 @@ def do(expr):
+         if p.is_Add:
+             list_args = [do(a) for a in Add.make_args(p)]
+             # get a common negative (if there) which gcd_terms does not remove
+-            if all(a.as_coeff_Mul()[0] < 0 for a in list_args):
+-                cont = -cont
+-                list_args = [-a for a in list_args]
++            # get a common negative (if there) which gcd_terms does not remove
++            coeffs = [a.as_coeff_Mul()[0] for a in list_args]
++            try:
++                if all(coeff < 0 for coeff in coeffs):
++                    cont = -cont
++                    list_args = [-a for a in list_args]
++            except TypeError:
++                # NaN cannot be compared, treat as not all negative
++                pass
+             # watch out for exp(-(x+2)) which gcd_terms will change to exp(-x-2)
+             special = {}
+             for i, a in enumerate(list_args):
+diff --git a/sympy/matrices/matrices.py b/sympy/matrices/matrices.py
+index 97cde62e2..a6f317760 100644
+--- a/sympy/matrices/matrices.py
++++ b/sympy/matrices/matrices.py
+@@ -1,6 +1,6 @@
+ from __future__ import print_function, division
+-
+ import collections
++from collections.abc import Callable
+ from mpmath.libmp.libmpf import prec_to_dps
+ from sympy.assumptions.refine import refine
+ from sympy.core.add import Add
+@@ -173,6 +173,7 @@ def _eval_det_bareiss(self):
+         TODO: Implement algorithm for sparse matrices (SFF),
+         http://www.eecis.udel.edu/~saunders/papers/sffge/it5.ps.
+         """
++        from sympy.core.numbers import NaN
+ 
+         # XXX included as a workaround for issue #12362.  Should use `_find_reasonable_pivot` instead
+         def _find_pivot(l):
+@@ -213,8 +214,15 @@ def entry(i, j):
+ 
+             return sign*bareiss(self._new(mat.rows - 1, mat.cols - 1, entry), pivot_val)
+ 
+-        return cancel(bareiss(self))
+-
++        try:
++            result = cancel(bareiss(self))
++            if isinstance(result, NaN):
++                # Bareiss algorithm produced NaN, fall back to Berkowitz
++                return self._eval_det_berkowitz()
++            return result
++        except (TypeError, ZeroDivisionError):
++            # In case of invalid comparison or division by zero, fall back
++            return self._eval_det_berkowitz()
+     def _eval_det_berkowitz(self):
+         """ Use the Berkowitz algorithm to compute the determinant."""
+         berk_vector = self._eval_berkowitz_vector()
+@@ -2057,7 +2065,7 @@ def _handle_creation_inputs(cls, *args, **kwargs):
+                                  "Both dimensions must be positive".format(rows, cols))
+ 
+             # Matrix(2, 2, lambda i, j: i+j)
+-            if len(args) == 3 and isinstance(args[2], collections.Callable):
++            if len(args) == 3 and isinstance(args[2], Callable):
+                 op = args[2]
+                 flat_list = []
+                 for i in range(rows):

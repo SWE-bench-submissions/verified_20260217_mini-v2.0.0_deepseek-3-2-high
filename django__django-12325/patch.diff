@@ -1,0 +1,30 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+index 8ea6c05ef9..81b4ef2fcb 100644
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -204,8 +204,23 @@ class ModelBase(type):
+             for field in base._meta.local_fields:
+                 if isinstance(field, OneToOneField):
+                     related = resolve_relation(new_class, field.remote_field.model)
+-                    parent_links[make_model_tuple(related)] = field
+-
++                    key = make_model_tuple(related)
++                    # Prefer fields with parent_link=True when multiple
++                    # OneToOneFields point to the same parent.
++                    if key in parent_links:
++                        existing = parent_links[key]
++                        if existing.remote_field.parent_link and not field.remote_field.parent_link:
++                            # Keep the existing field with parent_link=True
++                            continue
++                        elif not existing.remote_field.parent_link and field.remote_field.parent_link:
++                            # Replace with field that has parent_link=True
++                            parent_links[key] = field
++                        else:
++                            # Both have parent_link=True or both don't.
++                            # Keep the last one (existing behavior).
++                            parent_links[key] = field
++                    else:
++                        parent_links[key] = field
+         # Track fields inherited from base models.
+         inherited_attributes = set()
+         # Do the appropriate setup for any model parents.

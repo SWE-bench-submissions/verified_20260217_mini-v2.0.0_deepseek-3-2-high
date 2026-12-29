@@ -1,0 +1,73 @@
+diff --git a/sympy/polys/factortools.py b/sympy/polys/factortools.py
+index c6a5f9f063..79d9ad3800 100644
+--- a/sympy/polys/factortools.py
++++ b/sympy/polys/factortools.py
+@@ -18,7 +18,7 @@
+     dmp_degree_in, dmp_degree_list,
+     dmp_from_dict,
+     dmp_zero_p,
+-    dmp_one,
++    dmp_one, dmp_one_p,
+     dmp_nest, dmp_raise,
+     dup_strip,
+     dmp_ground,
+@@ -1146,25 +1146,42 @@ def dmp_ext_factor(f, u, K):
+     if all(d <= 0 for d in dmp_degree_list(f, u)):
+         return lc, []
+ 
+-    f, F = dmp_sqf_part(f, u, K), f
+-    s, g, r = dmp_sqf_norm(f, u, K)
+-
+-    factors = dmp_factor_list_include(r, u, K.dom)
+-
+-    if len(factors) == 1:
+-        factors = [f]
+-    else:
+-        H = dmp_raise([K.one, s*K.unit], u, 0, K)
+-
+-        for i, (factor, _) in enumerate(factors):
+-            h = dmp_convert(factor, u, K.dom, K)
+-            h, _, g = dmp_inner_gcd(h, g, u, K)
+-            h = dmp_compose(h, H, u, K)
+-            factors[i] = h
+-
+-    return lc, dmp_trial_division(F, factors, u, K)
++    # compute primitive part with respect to main variable
++    cont, pp = dmp_primitive(f, u, K)
+ 
++    factors = []
+ 
++    # factor primitive part
++    if dmp_degree(pp, u) > 0:
++        # compute squarefree part of pp (now primitive)
++        pp_sqf = dmp_sqf_part(pp, u, K)
++        s, g, r = dmp_sqf_norm(pp_sqf, u, K)
++        sub_factors = dmp_factor_list_include(r, u, K.dom)
++        if len(sub_factors) == 1:
++            sub_factors = [pp_sqf]
++        else:
++            H = dmp_raise([K.one, s*K.unit], u, 0, K)
++            for i, (factor, _) in enumerate(sub_factors):
++                h = dmp_convert(factor, u, K.dom, K)
++                h, _, g = dmp_inner_gcd(h, g, u, K)
++                h = dmp_compose(h, H, u, K)
++                sub_factors[i] = h
++        # trial division with original primitive part pp
++        factors_pp = dmp_trial_division(pp, sub_factors, u, K)
++        factors.extend(factors_pp)
++
++    # factor content
++    if not dmp_one_p(cont, u-1, K):
++        coeff_cont, factors_cont = dmp_factor_list(cont, u-1, K)
++        lc = K.mul(lc, coeff_cont)
++        # include content factors with appropriate variable level
++        for factor, k in factors_cont:
++            # factor is a polynomial in u-1 variables, need to embed as polynomial in u variables
++
++            # by adding the main variable with degree zero
++            factors.insert(0, ([factor], k))
++
++    return lc, _sort_factors(factors)
+ def dup_gf_factor(f, K):
+     """Factor univariate polynomials over finite fields. """
+     f = dup_convert(f, K, K.dom)

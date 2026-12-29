@@ -1,0 +1,64 @@
+diff --git a/django/db/models/sql/compiler.py b/django/db/models/sql/compiler.py
+index 59a5d6abbb..b059492d04 100644
+--- a/django/db/models/sql/compiler.py
++++ b/django/db/models/sql/compiler.py
+@@ -1855,6 +1855,23 @@ class SQLUpdateCompiler(SQLCompiler):
+                 idents.extend(r[0] for r in rows)
+             self.query.add_filter("pk__in", idents)
+             self.query.related_ids = idents
++            # Compute per-ancestor IDs for related updates
++            if self.query.related_updates:
++                self.query.related_ids_map = {}
++                for model in self.query.related_updates.keys():
++                    parent_link = self.query.model._meta.parents.get(model)
++                    if parent_link is None:
++                        continue
++                    subquery = self.query.chain(klass=Query)
++                    subquery.select_related = False
++                    subquery.clear_ordering(force=True)
++                    subquery.extra = {}
++                    subquery.select = []
++                    subquery.add_fields([parent_link.attname])
++                    ids = []
++                    for rows in subquery.get_compiler(self.using).execute_sql(MULTI):
++                        ids.extend(r[0] for r in rows)
++                    self.query.related_ids_map[model] = ids
+         else:
+             # The fast path. Filters and updates in one query.
+             self.query.add_filter("pk__in", query)
+diff --git a/django/db/models/sql/subqueries.py b/django/db/models/sql/subqueries.py
+index 04063f73bc..eec7980ea8 100644
+--- a/django/db/models/sql/subqueries.py
++++ b/django/db/models/sql/subqueries.py
+@@ -61,11 +61,13 @@ class UpdateQuery(Query):
+         """
+         self.values = []
+         self.related_ids = None
++        self.related_ids_map = None
+         self.related_updates = {}
+ 
+     def clone(self):
+         obj = super().clone()
+         obj.related_updates = self.related_updates.copy()
++        obj.related_ids_map = self.related_ids_map
+         return obj
+ 
+     def update_batch(self, pk_list, values, using):
+@@ -133,12 +135,14 @@ class UpdateQuery(Query):
+         for model, values in self.related_updates.items():
+             query = UpdateQuery(model)
+             query.values = values
+-            if self.related_ids is not None:
++            if self.related_ids_map is not None:
++                ids = self.related_ids_map.get(model)
++                if ids is not None:
++                    query.add_filter("pk__in", ids)
++            elif self.related_ids is not None:
+                 query.add_filter("pk__in", self.related_ids)
+             result.append(query)
+         return result
+-
+-
+ class InsertQuery(Query):
+     compiler = "SQLInsertCompiler"
+ 

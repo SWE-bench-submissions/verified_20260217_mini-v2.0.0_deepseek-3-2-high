@@ -1,0 +1,33 @@
+diff --git a/src/_pytest/python.py b/src/_pytest/python.py
+index 306e5f217..d2b87641d 100644
+--- a/src/_pytest/python.py
++++ b/src/_pytest/python.py
+@@ -596,6 +596,19 @@ class Package(Module):
+         ihook.pytest_collect_directory(path=dirpath, parent=self)
+         return True
+ 
++
++    def _has_test_content(self):
++        """Return True if there is at least one test file or subpackage in this package."""
++        this_path = self.fspath.dirpath()
++        for entry in this_path.visit(rec=self._recurse, bf=True, sort=False):
++            if entry.isfile():
++                if entry.basename == "__init__.py" and entry.dirpath() == this_path:
++                    continue
++                if path_matches_patterns(entry, self.config.getini("python_files")):
++                    return True
++            elif entry.isdir() and entry.join("__init__.py").check(file=1):
++                return True
++        return False
+     def gethookproxy(self, fspath):
+         # check if we have the common case of running
+         # hooks with all conftest.py filesall conftest.py
+@@ -639,6 +652,8 @@ class Package(Module):
+         return path in self.session._initialpaths
+ 
+     def collect(self):
++        if not self._has_test_content():
++            return
+         self._mount_obj_if_needed()
+         this_path = self.fspath.dirpath()
+         init_module = this_path.join("__init__.py")

@@ -1,0 +1,77 @@
+diff --git a/django/db/migrations/serializer.py b/django/db/migrations/serializer.py
+index 7d226955d5..03175cc1c2 100644
+--- a/django/db/migrations/serializer.py
++++ b/django/db/migrations/serializer.py
+@@ -74,9 +74,8 @@ class DecimalSerializer(BaseSerializer):
+ 
+ 
+ class DeconstructableSerializer(BaseSerializer):
+-    @staticmethod
+-    def serialize_deconstructed(path, args, kwargs):
+-        name, imports = DeconstructableSerializer._serialize_path(path)
++    def serialize_deconstructed(self, path, args, kwargs):
++        name, imports = self._serialize_path(path)
+         strings = []
+         for arg in args:
+             arg_string, arg_imports = serializer_factory(arg).serialize()
+@@ -88,21 +87,36 @@ class DeconstructableSerializer(BaseSerializer):
+             strings.append("%s=%s" % (kw, arg_string))
+         return "%s(%s)" % (name, ", ".join(strings)), imports
+ 
+-    @staticmethod
+-    def _serialize_path(path):
+-        module, name = path.rsplit(".", 1)
+-        if module == "django.db.models":
++    def _serialize_path(self, path):
++        # Determine the class of the object being serialized
++        obj_class = self.value.__class__
++        qualname = obj_class.__qualname__
++        # Ensure the path ends with the qualname (should always be true)
++        if path.endswith(qualname):
++            module_part = path[:-len(qualname)-1]  # remove dot and qualname
++        else:
++            # Fallback to old behavior
++            module, name = path.rsplit(".", 1)
++            if module == "django.db.models":
++                imports = {"from django.db import models"}
++                name = "models.%s" % name
++                return name, imports
++            else:
++                imports = {"import %s" % module}
++                name = path
++                return name, imports
++        if module_part == "django.db.models":
+             imports = {"from django.db import models"}
+-            name = "models.%s" % name
++            name = "models.%s" % qualname
++            return name, imports
+         else:
+-            imports = {"import %s" % module}
++            imports = {"import %s" % module_part}
+             name = path
+-        return name, imports
++            return name, imports
+ 
+     def serialize(self):
+         return self.serialize_deconstructed(*self.value.deconstruct())
+ 
+-
+ class DictionarySerializer(BaseSerializer):
+     def serialize(self):
+         imports = set()
+@@ -269,8 +283,13 @@ class TypeSerializer(BaseSerializer):
+             if module == builtins.__name__:
+                 return self.value.__name__, set()
+             else:
+-                return "%s.%s" % (module, self.value.__name__), {"import %s" % module}
+-
++                qualname = self.value.__qualname__
++                if '<' not in qualname:
++                    return "%s.%s" % (module, qualname), {"import %s" % module}
++                else:
++                    # class defined inside a function, cannot be imported
++                    # fallback to __name__ (may not be importable)
++                    return "%s.%s" % (module, self.value.__name__), {"import %s" % module}
+ 
+ class UUIDSerializer(BaseSerializer):
+     def serialize(self):

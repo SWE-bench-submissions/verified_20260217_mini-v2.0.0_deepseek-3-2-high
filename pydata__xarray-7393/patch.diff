@@ -1,0 +1,59 @@
+diff --git a/xarray/core/accessor_str.py b/xarray/core/accessor_str.py
+index 2e96abf9..f7932143 100644
+--- a/xarray/core/accessor_str.py
++++ b/xarray/core/accessor_str.py
+@@ -468,7 +468,7 @@ class StringAccessor(Generic[T_DataArray]):
+         ... )
+         >>> values_2 = np.array(3.4)
+         >>> values_3 = ""
+-        >>> values_4 = np.array("test", dtype=np.unicode_)
++        >>> values_4 = np.array("test", dtype=np.str_)
+ 
+         Determine the separator to use
+ 
+diff --git a/xarray/core/dtypes.py b/xarray/core/dtypes.py
+index 4d8583cf..47042781 100644
+--- a/xarray/core/dtypes.py
++++ b/xarray/core/dtypes.py
+@@ -40,7 +40,7 @@ NINF = AlwaysLessThan()
+ PROMOTE_TO_OBJECT = [
+     {np.number, np.character},  # numpy promotes to character
+     {np.bool_, np.character},  # numpy promotes to character
+-    {np.bytes_, np.unicode_},  # numpy promotes to unicode
++    {np.bytes_, np.str_},  # numpy promotes to unicode
+ ]
+ 
+ 
+diff --git a/xarray/core/indexes.py b/xarray/core/indexes.py
+index f3f03c94..1390d156 100644
+--- a/xarray/core/indexes.py
++++ b/xarray/core/indexes.py
+@@ -711,6 +711,7 @@ class PandasMultiIndex(PandasIndex):
+         labels = [x.ravel() for x in labels_mesh]
+ 
+         index = pd.MultiIndex(levels, labels, sortorder=0, names=variables.keys())
++        # preserve original variable dtypes
+         level_coords_dtype = {k: var.dtype for k, var in variables.items()}
+ 
+         return cls(index, dim, level_coords_dtype=level_coords_dtype)
+@@ -776,6 +777,7 @@ class PandasMultiIndex(PandasIndex):
+             level_variables[name] = var
+ 
+         index = pd.MultiIndex(levels, codes, names=names)
++        # preserve original variable dtypes
+         level_coords_dtype = {k: var.dtype for k, var in level_variables.items()}
+         obj = cls(index, dim, level_coords_dtype=level_coords_dtype)
+         index_vars = obj.create_variables(level_variables)
+diff --git a/xarray/core/indexing.py b/xarray/core/indexing.py
+index ba937183..9f580415 100644
+--- a/xarray/core/indexing.py
++++ b/xarray/core/indexing.py
+@@ -1532,7 +1532,7 @@ class PandasMultiIndexingAdapter(PandasIndexingAdapter):
+ 
+     def __array__(self, dtype: DTypeLike = None) -> np.ndarray:
+         if self.level is not None:
+-            return self.array.get_level_values(self.level).values
++            return np.asarray(self.array.get_level_values(self.level).values, dtype=dtype)
+         else:
+             return super().__array__(dtype)
+ 

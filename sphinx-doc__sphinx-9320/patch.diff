@@ -1,0 +1,26 @@
+diff --git a/sphinx/cmd/quickstart.py b/sphinx/cmd/quickstart.py
+index a40a21073..69b42edc0 100644
+--- a/sphinx/cmd/quickstart.py
++++ b/sphinx/cmd/quickstart.py
+@@ -90,6 +90,8 @@ class ValidationError(Exception):
+ 
+ def is_path(x: str) -> str:
+     x = path.expanduser(x)
++    if not x:
++        return x
+     if not path.isdir(x):
+         raise ValidationError(__("Please enter a valid path name."))
+     return x
+diff --git a/sphinx/util/typing.py b/sphinx/util/typing.py
+index 279268aee..53205e9a1 100644
+--- a/sphinx/util/typing.py
++++ b/sphinx/util/typing.py
+@@ -34,7 +34,7 @@ else:
+             return ref._eval_type(globalns, localns)
+ 
+ if sys.version_info > (3, 10):
+-    from types import Union as types_Union
++    from types import UnionType as types_Union
+ else:
+     types_Union = None
+ 

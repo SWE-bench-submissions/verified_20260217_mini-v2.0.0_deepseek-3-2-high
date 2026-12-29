@@ -1,0 +1,36 @@
+diff --git a/sympy/solvers/inequalities.py b/sympy/solvers/inequalities.py
+index 9127d217f1..1f4dc5ef42 100644
+--- a/sympy/solvers/inequalities.py
++++ b/sympy/solvers/inequalities.py
+@@ -452,7 +452,7 @@ def solve_univariate_inequality(expr, gen, relational=True, domain=S.Reals, cont
+     Interval.open(0, pi)
+ 
+     """
+-    from sympy import im
++    from sympy import im, ConditionSet
+     from sympy.calculus.util import (continuous_domain, periodicity,
+         function_range)
+     from sympy.solvers.solvers import denoms
+@@ -514,6 +514,11 @@ def solve_univariate_inequality(expr, gen, relational=True, domain=S.Reals, cont
+             if sup - inf is S.Infinity:
+                 domain = Interval(0, period, False, True)
+ 
++        if expr.rel_op == "==":
++            solution = solveset(e, gen, domain)
++            if isinstance(solution, ConditionSet):
++                return solution.subs(gen, _gen) if not relational else solution.subs(gen, _gen).as_relational(_gen)
++        
+         if rv is None:
+             n, d = e.as_numer_denom()
+             try:
+@@ -563,7 +568,9 @@ def valid(x):
+ 
+             singularities = []
+             for d in denoms(expr, gen):
+-                singularities.extend(solvify(d, gen, domain))
++                sol = solvify(d, gen, domain)
++                if sol is not None:
++                    singularities.extend(sol)
+             if not continuous:
+                 domain = continuous_domain(expanded_e, gen, domain)
+ 

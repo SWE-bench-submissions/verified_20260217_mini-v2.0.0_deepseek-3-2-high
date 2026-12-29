@@ -1,0 +1,27 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+index 4038859cfa..648ff1fd14 100644
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -17,7 +17,7 @@ from django.db import (
+     connections, router, transaction,
+ )
+ from django.db.models import (
+-    NOT_PROVIDED, ExpressionWrapper, IntegerField, Max, Value,
++    NOT_PROVIDED, ExpressionWrapper, IntegerField, Max, Value, AutoField,
+ )
+ from django.db.models.constants import LOOKUP_SEP
+ from django.db.models.constraints import CheckConstraint, UniqueConstraint
+@@ -1297,6 +1297,13 @@ class Model(metaclass=ModelBase):
+ 
+     @classmethod
+     def _check_default_pk(cls):
++        # Skip warning for proxy models (they use the concrete model's primary key).
++        if cls._meta.proxy:
++            return []
++        # Skip warning for auto-created primary keys that are not AutoField
++        # (e.g., parent links in multi-table inheritance).
++        if cls._meta.pk.auto_created and not isinstance(cls._meta.pk, AutoField):
++            return []
+         if (
+             cls._meta.pk.auto_created and
+             not settings.is_overridden('DEFAULT_AUTO_FIELD') and

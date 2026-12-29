@@ -1,0 +1,37 @@
+diff --git a/django/contrib/messages/storage/base.py b/django/contrib/messages/storage/base.py
+index 01422066a6..86965de49c 100644
+--- a/django/contrib/messages/storage/base.py
++++ b/django/contrib/messages/storage/base.py
+@@ -1,6 +1,8 @@
+ from django.conf import settings
+ from django.contrib.messages import constants, utils
++from django.test.signals import setting_changed
+ 
++import sys
+ LEVEL_TAGS = utils.get_level_tags()
+ 
+ 
+@@ -38,7 +40,10 @@ class Message:
+ 
+     @property
+     def level_tag(self):
+-        return LEVEL_TAGS.get(self.level, '')
++        tags = utils.get_level_tags()
++        # Update module-level variable for backwards compatibility
++        sys.modules[__name__].LEVEL_TAGS = tags
++        return tags.get(self.level, "")
+ 
+ 
+ class BaseStorage:
+@@ -172,3 +177,11 @@ class BaseStorage:
+             self._level = int(value)
+ 
+     level = property(_get_level, _set_level, _set_level)
++
++
++def _update_level_tags(sender, setting, **kwargs):
++    if setting == "MESSAGE_TAGS":
++        from django.contrib.messages import utils
++        globals()["LEVEL_TAGS"] = utils.get_level_tags()
++
++setting_changed.connect(_update_level_tags)

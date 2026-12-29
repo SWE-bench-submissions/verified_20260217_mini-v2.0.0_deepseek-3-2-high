@@ -1,0 +1,66 @@
+diff --git a/django/contrib/contenttypes/fields.py b/django/contrib/contenttypes/fields.py
+index 5b327b6ae4..bd3481263b 100644
+--- a/django/contrib/contenttypes/fields.py
++++ b/django/contrib/contenttypes/fields.py
+@@ -644,6 +644,8 @@ def create_generic_related_manager(superclass, rel):
+             # instances' PK in order to match up instances:
+             object_id_converter = instances[0]._meta.pk.to_python
+             content_type_id_field_name = "%s_id" % self.content_type_field_name
++            if queryset.query.is_sliced:
++                queryset._defer_next_filter = True
+             return (
+                 queryset.filter(query),
+                 lambda relobj: (
+diff --git a/django/db/models/fields/related_descriptors.py b/django/db/models/fields/related_descriptors.py
+index b192df4fbf..336a3d2a94 100644
+--- a/django/db/models/fields/related_descriptors.py
++++ b/django/db/models/fields/related_descriptors.py
+@@ -145,6 +145,8 @@ class ForwardManyToOneDescriptor:
+             }
+         else:
+             query = {"%s__in" % self.field.related_query_name(): instances}
++        if queryset.query.is_sliced:
++            queryset._defer_next_filter = True
+         queryset = queryset.filter(**query)
+ 
+         # Since we're going to assign directly in the cache,
+@@ -404,6 +406,8 @@ class ReverseOneToOneDescriptor:
+         instance_attr = self.related.field.get_foreign_related_value
+         instances_dict = {instance_attr(inst): inst for inst in instances}
+         query = {"%s__in" % self.related.field.name: instances}
++        if queryset.query.is_sliced:
++            queryset._defer_next_filter = True
+         queryset = queryset.filter(**query)
+ 
+         # Since we're going to assign directly in the cache,
+@@ -719,6 +723,8 @@ def create_reverse_many_to_one_manager(superclass, rel):
+             instance_attr = self.field.get_foreign_related_value
+             instances_dict = {instance_attr(inst): inst for inst in instances}
+             query = {"%s__in" % self.field.name: instances}
++            if queryset.query.is_sliced:
++                queryset._defer_next_filter = True
+             queryset = queryset.filter(**query)
+ 
+             # Since we just bypassed this class' get_queryset(), we must manage
+@@ -1052,6 +1058,8 @@ def create_forward_many_to_many_manager(superclass, rel, reverse):
+             queryset = queryset.using(queryset._db or self._db)
+ 
+             query = {"%s__in" % self.query_field_name: instances}
++            if queryset.query.is_sliced:
++                queryset._defer_next_filter = True
+             queryset = queryset._next_is_sticky().filter(**query)
+ 
+             # M2M: need to annotate the query in order to get the primary model
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+index be0deb90b0..2e783a020c 100644
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -1438,7 +1438,7 @@ class QuerySet:
+         return self._filter_or_exclude(True, args, kwargs)
+ 
+     def _filter_or_exclude(self, negate, args, kwargs):
+-        if (args or kwargs) and self.query.is_sliced:
++        if (args or kwargs) and self.query.is_sliced and not self._defer_next_filter:
+             raise TypeError("Cannot filter a query once a slice has been taken.")
+         clone = self._chain()
+         if self._defer_next_filter:

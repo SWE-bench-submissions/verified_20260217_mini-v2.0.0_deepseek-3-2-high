@@ -1,0 +1,95 @@
+diff --git a/sphinx/domains/cpp.py b/sphinx/domains/cpp.py
+index fe52d881d..064f569f5 100644
+--- a/sphinx/domains/cpp.py
++++ b/sphinx/domains/cpp.py
+@@ -882,6 +882,23 @@ class ASTCharLiteral(ASTLiteral):
+         signode.append(nodes.Text(txt, txt))
+ 
+ 
++
++class ASTUserDefinedLiteral(ASTLiteral):
++    def __init__(self, literal: ASTLiteral, suffix: ASTIdentifier) -> None:
++        self.literal = literal
++        self.suffix = suffix
++
++    def _stringify(self, transform: StringifyTransform) -> str:
++        return transform(self.literal) + transform(self.suffix)
++
++    def get_id(self, version: int) -> str:
++        return self.literal.get_id(version) + self.suffix.get_id(version)
++
++    def describe_signature(self, signode: TextElement, mode: str,
++                           env: "BuildEnvironment", symbol: "Symbol") -> None:
++        self.literal.describe_signature(signode, mode, env, symbol)
++        # Append the suffix as plain text
++        signode.append(nodes.Text(str(self.suffix)))
+ class ASTThisLiteral(ASTExpression):
+     def _stringify(self, transform: StringifyTransform) -> str:
+         return "this"
+@@ -4664,10 +4681,38 @@ class DefinitionParser(BaseParser):
+             if self.match(regex):
+                 while self.current_char in 'uUlLfF':
+                     self.pos += 1
++                # Save position before checking for suffix
++                literal_end = self.pos
++                # Check for user-defined literal suffix
++                # User-defined suffix can start with underscore or letter,
++                # and can contain letters, digits, underscores.
++                # It must be directly adjacent to the literal (no whitespace).
++                suffix_start = self.pos
++                while self.pos < self.end and (self.definition[self.pos].isalpha() or 
++                                               self.definition[self.pos].isdigit() or 
++                                               self.definition[self.pos] == '_'):
++                    self.pos += 1
++                if self.pos > suffix_start:
++                    suffix = ASTIdentifier(self.definition[suffix_start:self.pos])
++                    literal = ASTNumberLiteral(self.definition[pos:literal_end])
++                    return ASTUserDefinedLiteral(literal, suffix)
++                # No suffix, reset pos to literal_end (in case we moved past suffix_start)
++                self.pos = literal_end
+                 return ASTNumberLiteral(self.definition[pos:self.pos])
+ 
+         string = self._parse_string()
+         if string is not None:
++            # Check for user-defined literal suffix
++            # For string literals, suffix must be directly adjacent.
++            suffix_start = self.pos
++            while self.pos < self.end and (self.definition[self.pos].isalpha() or 
++                                           self.definition[self.pos].isdigit() or 
++                                           self.definition[self.pos] == '_'):
++                self.pos += 1
++            if self.pos > suffix_start:
++                suffix = ASTIdentifier(self.definition[suffix_start:self.pos])
++                literal = ASTStringLiteral(string)
++                return ASTUserDefinedLiteral(literal, suffix)
+             return ASTStringLiteral(string)
+ 
+         # character-literal
+@@ -4675,16 +4720,25 @@ class DefinitionParser(BaseParser):
+             prefix = self.last_match.group(1)  # may be None when no prefix
+             data = self.last_match.group(2)
+             try:
+-                return ASTCharLiteral(prefix, data)
++                literal = ASTCharLiteral(prefix, data)
+             except UnicodeDecodeError as e:
+                 self.fail("Can not handle character literal. Internal error was: %s" % e)
+             except UnsupportedMultiCharacterCharLiteral:
+                 self.fail("Can not handle character literal"
+                           " resulting in multiple decoded characters.")
++            # Check for user-defined literal suffix
++            suffix_start = self.pos
++            while self.pos < self.end and (self.definition[self.pos].isalpha() or 
++                                           self.definition[self.pos].isdigit() or 
++                                           self.definition[self.pos] == '_'):
++                self.pos += 1
++            if self.pos > suffix_start:
++                suffix = ASTIdentifier(self.definition[suffix_start:self.pos])
++                return ASTUserDefinedLiteral(literal, suffix)
++            return literal
+ 
+         # TODO: user-defined lit
+         return None
+-
+     def _parse_fold_or_paren_expression(self) -> ASTExpression:
+         # "(" expression ")"
+         # fold-expression

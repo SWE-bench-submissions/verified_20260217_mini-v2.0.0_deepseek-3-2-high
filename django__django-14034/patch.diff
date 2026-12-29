@@ -1,0 +1,20 @@
+diff --git a/django/forms/fields.py b/django/forms/fields.py
+index 65d6a9ec82..ad05e52015 100644
+--- a/django/forms/fields.py
++++ b/django/forms/fields.py
+@@ -1026,7 +1026,14 @@ class MultiValueField(Field):
+                 if self.required:
+                     raise ValidationError(self.error_messages['required'], code='required')
+                 else:
+-                    return self.compress([])
++                    # If we have a list of empty values (not empty list) and any subfield
++                    # is required when require_all_fields=False, we still need to validate.
++                    if (isinstance(value, (list, tuple)) and value and
++                            not self.require_all_fields and any(field.required for field in self.fields)):
++                        # Continue to loop, which will add incomplete errors for required fields
++                        pass
++                    else:
++                        return self.compress([])
+         else:
+             raise ValidationError(self.error_messages['invalid'], code='invalid')
+         for i, field in enumerate(self.fields):

@@ -1,0 +1,41 @@
+diff --git a/astropy/coordinates/sky_coordinate.py b/astropy/coordinates/sky_coordinate.py
+index ab475f7d0..63abbf17b 100644
+--- a/astropy/coordinates/sky_coordinate.py
++++ b/astropy/coordinates/sky_coordinate.py
+@@ -894,11 +894,34 @@ class SkyCoord(ShapedLikeNDArray):
+             if frame_cls is not None and self.frame.is_transformable_to(frame_cls):
+                 return self.transform_to(attr)
+ 
+-        # Fail
++        # If attribute exists on class, handle missing attribute propagation
++        cls = type(self)
++        # Check if attribute exists on class (including descriptors)
++        for base in cls.__mro__:
++            if attr in base.__dict__:
++                # Attribute exists on class, but __getattr__ was still called.
++                # This likely means a descriptor raised AttributeError.
++                # If we have stored missing attribute, raise with that.
++                missing = getattr(self, "_sky_coord_missing_attr", None)
++                if missing is not None:
++                    # Clear stored missing attribute
++                    del self._sky_coord_missing_attr
++                    raise AttributeError(
++                        f"'{cls.__name__}' object has no attribute '{missing}'"
++                    )
++                # No stored missing, fall through (will raise generic error)
++                break
++        else:
++            # Attribute not found on class, store as missing
++            self._sky_coord_missing_attr = attr
++            raise AttributeError(
++                f"'{self.__class__.__name__}' object has no attribute '{attr}'"
++            )
++        # If we break out of the loop (attribute exists on class but no missing stored),
++        # raise generic error with the original attribute name.
+         raise AttributeError(
+             f"'{self.__class__.__name__}' object has no attribute '{attr}'"
+         )
+-
+     def __setattr__(self, attr, val):
+         # This is to make anything available through __getattr__ immutable
+         if "_sky_coord_frame" in self.__dict__:

@@ -1,0 +1,221 @@
+diff --git a/requests/adapters.py b/requests/adapters.py
+index 77badc7..7b6aac8 100644
+--- a/requests/adapters.py
++++ b/requests/adapters.py
+@@ -309,7 +309,7 @@ class HTTPAdapter(BaseAdapter):
+         try:
+             if not chunked:
+                 resp = conn.urlopen(
+-                    method=request.method,
++                    method=to_native_string(request.method),
+                     url=url,
+                     body=request.body,
+                     headers=request.headers,
+@@ -327,7 +327,7 @@ class HTTPAdapter(BaseAdapter):
+                     conn = conn.proxy_pool
+ 
+                 low_conn = conn._get_conn(timeout=timeout)
+-                low_conn.putrequest(request.method, url, skip_accept_encoding=True)
++                low_conn.putrequest(to_native_string(request.method), url, skip_accept_encoding=True)
+ 
+                 for header, value in request.headers.items():
+                     low_conn.putheader(header, value)
+diff --git a/requests/cookies.py b/requests/cookies.py
+index ea56c06..5339397 100644
+--- a/requests/cookies.py
++++ b/requests/cookies.py
+@@ -8,6 +8,10 @@ requests.utils imports from here, so be careful with imports.
+ 
+ import time
+ import collections
++try:
++    from collections.abc import MutableMapping
++except ImportError:
++    from collections import MutableMapping
+ from .compat import cookielib, urlparse, Morsel
+ 
+ try:
+@@ -145,7 +149,7 @@ class CookieConflictError(RuntimeError):
+     Use .get and .set and include domain and path args in order to be more specific."""
+ 
+ 
+-class RequestsCookieJar(cookielib.CookieJar, collections.MutableMapping):
++class RequestsCookieJar(cookielib.CookieJar, MutableMapping):
+     """Compatibility class; is a cookielib.CookieJar, but exposes a dict interface.
+ 
+     This is the CookieJar we create by default for requests and sessions that
+diff --git a/requests/models.py b/requests/models.py
+index f82f56a..f660794 100644
+--- a/requests/models.py
++++ b/requests/models.py
+@@ -8,6 +8,10 @@ This module contains the primary objects that power Requests.
+ """
+ 
+ import collections
++try:
++    from collections.abc import Callable
++except ImportError:
++    from collections import Callable
+ import logging
+ import datetime
+ 
+@@ -153,10 +157,10 @@ class RequestHooksMixin(object):
+         if event not in self.hooks:
+             raise ValueError('Unsupported event specified, with event name "%s"' % (event))
+ 
+-        if isinstance(hook, collections.Callable):
++        if isinstance(hook, Callable):
+             self.hooks[event].append(hook)
+         elif hasattr(hook, '__iter__'):
+-            self.hooks[event].extend(h for h in hook if isinstance(h, collections.Callable))
++            self.hooks[event].extend(h for h in hook if isinstance(h, Callable))
+ 
+     def deregister_hook(self, event, hook):
+         """Deregister a previously registered hook.
+@@ -215,7 +219,7 @@ class Request(RequestHooksMixin):
+         for (k, v) in list(hooks.items()):
+             self.register_hook(event=k, hook=v)
+ 
+-        self.method = method
++        self.method = to_native_string(method) if method is not None else method
+         self.url = url
+         self.headers = headers
+         self.files = files
+@@ -296,7 +300,7 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):
+ 
+     def copy(self):
+         p = PreparedRequest()
+-        p.method = self.method
++        p.method = to_native_string(self.method)
+         p.url = self.url
+         p.headers = self.headers.copy()
+         p.body = self.body
+@@ -305,9 +309,10 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):
+ 
+     def prepare_method(self, method):
+         """Prepares the given HTTP method."""
+-        self.method = method
+-        if self.method is not None:
+-            self.method = self.method.upper()
++        if method is not None:
++            self.method = to_native_string(method).upper()
++        else:
++            self.method = None
+ 
+     def prepare_url(self, url, params):
+         """Prepares the given HTTP URL."""
+diff --git a/requests/packages/urllib3/_collections.py b/requests/packages/urllib3/_collections.py
+index 282b8d5..95ceddd 100644
+--- a/requests/packages/urllib3/_collections.py
++++ b/requests/packages/urllib3/_collections.py
+@@ -4,7 +4,10 @@
+ # This module is part of urllib3 and is released under
+ # the MIT License: http://www.opensource.org/licenses/mit-license.php
+ 
+-from collections import MutableMapping
++try:
++    from collections.abc import MutableMapping
++except ImportError:
++    from collections import MutableMapping
+ from threading import RLock
+ 
+ try: # Python 2.7+
+diff --git a/requests/sessions.py b/requests/sessions.py
+index cc72f65..b81831c 100644
+--- a/requests/sessions.py
++++ b/requests/sessions.py
+@@ -9,14 +9,17 @@ requests (cookies, auth, proxies).
+ 
+ """
+ import os
+-from collections import Mapping
++try:
++    from collections.abc import Mapping
++except ImportError:
++    from collections import Mapping
+ from datetime import datetime
+ 
+ from .compat import cookielib, OrderedDict, urljoin, urlparse, urlunparse
+ from .cookies import cookiejar_from_dict, extract_cookies_to_jar, RequestsCookieJar
+ from .models import Request, PreparedRequest
+ from .hooks import default_hooks, dispatch_hook
+-from .utils import to_key_val_list, default_headers
++from .utils import to_key_val_list, default_headers, to_native_string
+ from .exceptions import TooManyRedirects, InvalidSchema
+ from .structures import CaseInsensitiveDict
+ 
+@@ -85,7 +88,7 @@ class SessionRedirectMixin(object):
+             resp.close()
+ 
+             url = resp.headers['location']
+-            method = req.method
++            method = to_native_string(req.method)
+ 
+             # Handle redirection without scheme (see: RFC 1808 Section 4)
+             if url.startswith('//'):
+@@ -254,7 +257,7 @@ class Session(SessionRedirectMixin):
+ 
+         p = PreparedRequest()
+         p.prepare(
+-            method=request.method.upper(),
++            method=to_native_string(request.method).upper(),
+             url=request.url,
+             files=request.files,
+             data=request.data,
+@@ -311,7 +314,7 @@ class Session(SessionRedirectMixin):
+         """
+         # Create the Request.
+         req = Request(
+-            method = method.upper(),
++            method = to_native_string(method).upper(),
+             url = url,
+             headers = headers,
+             files = files,
+diff --git a/requests/structures.py b/requests/structures.py
+index a175913..9663423 100644
+--- a/requests/structures.py
++++ b/requests/structures.py
+@@ -10,6 +10,10 @@ Data structures that power Requests.
+ 
+ import os
+ import collections
++try:
++    from collections.abc import MutableMapping
++except ImportError:
++    from collections import MutableMapping
+ from itertools import islice
+ 
+ 
+@@ -34,7 +38,7 @@ class IteratorProxy(object):
+         return "".join(islice(self.i, None, n))
+ 
+ 
+-class CaseInsensitiveDict(collections.MutableMapping):
++class CaseInsensitiveDict(MutableMapping):
+     """
+     A case-insensitive ``dict``-like object.
+ 
+diff --git a/requests/utils.py b/requests/utils.py
+index 4283560..264c8d2 100644
+--- a/requests/utils.py
++++ b/requests/utils.py
+@@ -12,6 +12,10 @@ that are also useful for external consumption.
+ import cgi
+ import codecs
+ import collections
++try:
++    from collections.abc import Mapping
++except ImportError:
++    from collections import Mapping
+ import io
+ import os
+ import platform
+@@ -149,7 +153,7 @@ def to_key_val_list(value):
+     if isinstance(value, (str, bytes, bool, int)):
+         raise ValueError('cannot encode objects that are not 2-tuples')
+ 
+-    if isinstance(value, collections.Mapping):
++    if isinstance(value, Mapping):
+         value = value.items()
+ 
+     return list(value)

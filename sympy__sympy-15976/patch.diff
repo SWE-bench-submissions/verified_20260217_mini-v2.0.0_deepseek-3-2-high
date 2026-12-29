@@ -1,0 +1,66 @@
+diff --git a/sympy/printing/mathml.py b/sympy/printing/mathml.py
+index 3f8b8d49e..ad00bbab5 100644
+--- a/sympy/printing/mathml.py
++++ b/sympy/printing/mathml.py
+@@ -359,7 +359,25 @@ def translate(s):
+             else:
+                 return s
+ 
+-        name, supers, subs = split_super_sub(sym.name)
++        # Handle trailing digits as part of name for MathML
++        # If the symbol name matches ^[a-zA-Z][0-9]+$ and contains no '_' or '^',
++        # treat the whole string as name, not as subscript.
++        import re
++        name = sym.name
++        supers = []
++        subs = []
++        if '_' not in name and '^' not in name and '__' not in name:
++            m = re.match(r'^([a-zA-Z]+)([0-9]+)$', name)
++            if m:
++                # treat whole as name
++                name = name
++                supers = []
++                subs = []
++            else:
++                name, supers, subs = split_super_sub(name)
++        else:
++            name, supers, subs = split_super_sub(name)
++        
+         name = translate(name)
+         supers = [translate(sup) for sup in supers]
+         subs = [translate(sub) for sub in subs]
+@@ -390,7 +408,6 @@ def translate(s):
+ 
+     _print_MatrixSymbol = _print_Symbol
+     _print_RandomSymbol = _print_Symbol
+-
+     def _print_Pow(self, e):
+         # Here we use root instead of power if the exponent is the reciprocal of an integer
+         if self._settings['root_notation'] and e.exp.is_Rational and e.exp.p == 1:
+@@ -772,7 +789,25 @@ def translate(s):
+             else:
+                 return s
+ 
+-        name, supers, subs = split_super_sub(sym.name)
++        # Handle trailing digits as part of name for MathML
++        # If the symbol name matches ^[a-zA-Z][0-9]+$ and contains no '_' or '^',
++        # treat the whole string as name, not as subscript.
++        import re
++        name = sym.name
++        supers = []
++        subs = []
++        if '_' not in name and '^' not in name and '__' not in name:
++            m = re.match(r'^([a-zA-Z]+)([0-9]+)$', name)
++            if m:
++                # treat whole as name
++                name = name
++                supers = []
++                subs = []
++            else:
++                name, supers, subs = split_super_sub(name)
++        else:
++            name, supers, subs = split_super_sub(name)
++        
+         name = translate(name)
+         supers = [translate(sup) for sup in supers]
+         subs = [translate(sub) for sub in subs]

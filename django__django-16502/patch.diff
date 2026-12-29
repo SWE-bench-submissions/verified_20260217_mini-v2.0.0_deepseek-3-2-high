@@ -1,0 +1,53 @@
+diff --git a/django/core/servers/basehttp.py b/django/core/servers/basehttp.py
+index fef5532e58..50c49902fa 100644
+--- a/django/core/servers/basehttp.py
++++ b/django/core/servers/basehttp.py
+@@ -143,6 +143,48 @@ class ServerHandler(simple_server.ServerHandler):
+         if self.headers.get("Connection") == "close":
+             self.request_handler.close_connection = True
+ 
++    def finish_response(self):
++        """
++        Send any iterable data, then close self and the iterable.
++        For HEAD requests, 1xx, 204, and 304 responses, skip sending the body.
++        """
++        # Parse status code from self.status (e.g., "200 OK")
++        if self.status is not None:
++            try:
++                status_code = int(self.status.split(' ', 1)[0])
++            except (ValueError, IndexError):
++                status_code = 0
++        else:
++            status_code = 0
++        request_method = self.environ.get('REQUEST_METHOD', '')
++
++        # Determine if body should be omitted
++        omit_body = (
++            request_method == 'HEAD' or
++            (100 <= status_code < 200) or
++            status_code in (204, 304)
++        )
++        if omit_body:
++            # Skip sending the body for HEAD requests and certain status codes
++            try:
++                # Don't send the file even if result is a file
++                if self.result_is_file():
++                    # Pretend sendfile failed so we fall through to iteration
++                    pass
++                # Iterate over result without writing
++                for data in self.result:
++                    pass  # consume iterator without writing
++                # Ensure headers are sent (if not already)
++                self.finish_content()
++            except:
++                if hasattr(self.result, 'close'):
++                    self.result.close()
++                raise
++            else:
++                self.close()
++        else:
++            super().finish_response()
++
+     def close(self):
+         self.get_stdin().read()
+         super().close()

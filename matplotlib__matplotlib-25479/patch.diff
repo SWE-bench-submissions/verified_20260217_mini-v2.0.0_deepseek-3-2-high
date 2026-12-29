@@ -1,0 +1,26 @@
+diff --git a/lib/matplotlib/pyplot.py b/lib/matplotlib/pyplot.py
+index 58ce4c03fa..b4036784b8 100644
+--- a/lib/matplotlib/pyplot.py
++++ b/lib/matplotlib/pyplot.py
+@@ -2278,13 +2278,17 @@ def set_cmap(cmap: Colormap | str) -> None:
+     matplotlib.cm.register_cmap
+     matplotlib.cm.get_cmap
+     """
+-    cmap = get_cmap(cmap)
+-
+-    rc('image', cmap=cmap.name)
++    # store the original name if a string is passed
++    if isinstance(cmap, str):
++        cmap_name = cmap
++    else:
++        cmap_name = cmap.name
++    cmap_obj = get_cmap(cmap)
++    rc('image', cmap=cmap_name)
+     im = gci()
+ 
+     if im is not None:
+-        im.set_cmap(cmap)
++        im.set_cmap(cmap_obj)
+ 
+ 
+ @_copy_docstring_and_deprecators(matplotlib.image.imread)

@@ -1,0 +1,61 @@
+diff --git a/src/_pytest/mark/expression.py b/src/_pytest/mark/expression.py
+index 04c73411a..fed3e5c03 100644
+--- a/src/_pytest/mark/expression.py
++++ b/src/_pytest/mark/expression.py
+@@ -39,6 +39,28 @@ __all__ = [
+ ]
+ 
+ 
++
++def _make_identifier_node(value: str) -> ast.expr:
++    """Return an AST node that looks up the identifier in __match."""
++    # Use Constant if available (Python 3.8+), otherwise Str
++    if hasattr(ast, "Constant"):
++        slice_node = ast.Constant(value=value)
++    else:
++        slice_node = ast.Str(value)
++    return ast.Subscript(
++        value=ast.Name(id="__match", ctx=ast.Load()),
++        slice=slice_node,
++        ctx=ast.Load(),
++    )
++
++
++def _make_constant_node(value: bool) -> ast.expr:
++    """Return an AST node representing a constant boolean."""
++    if hasattr(ast, "Constant"):
++        return ast.Constant(value=value)
++    else:
++        return ast.NameConstant(value=value)
++
+ class TokenType(enum.Enum):
+     LPAREN = "left parenthesis"
+     RPAREN = "right parenthesis"
+@@ -129,7 +151,7 @@ class Scanner:
+ 
+ def expression(s: Scanner) -> ast.Expression:
+     if s.accept(TokenType.EOF):
+-        ret = ast.NameConstant(False)  # type: ast.expr
++        ret = _make_constant_node(False)  # type: ast.expr
+     else:
+         ret = expr(s)
+         s.accept(TokenType.EOF, reject=True)
+@@ -161,7 +183,7 @@ def not_expr(s: Scanner) -> ast.expr:
+         return ret
+     ident = s.accept(TokenType.IDENT)
+     if ident:
+-        return ast.Name(ident.value, ast.Load())
++        return _make_identifier_node(ident.value)
+     s.reject((TokenType.NOT, TokenType.LPAREN, TokenType.IDENT))
+ 
+ 
+@@ -212,7 +234,8 @@ class Expression:
+ 
+         Returns whether the expression matches or not.
+         """
++        adapter = MatcherAdapter(matcher)
+         ret = eval(
+-            self.code, {"__builtins__": {}}, MatcherAdapter(matcher)
++            self.code, {"__builtins__": {}, "__match": adapter}, {}
+         )  # type: bool
+         return ret

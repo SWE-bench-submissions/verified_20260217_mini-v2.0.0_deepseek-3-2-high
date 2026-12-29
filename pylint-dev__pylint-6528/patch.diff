@@ -1,0 +1,137 @@
+diff --git a/pylint/lint/expand_modules.py b/pylint/lint/expand_modules.py
+index b20cd873..10bd7c0e 100644
+--- a/pylint/lint/expand_modules.py
++++ b/pylint/lint/expand_modules.py
+@@ -43,7 +43,7 @@ def get_python_path(filepath: str) -> str:
+ 
+ def _is_in_ignore_list_re(element: str, ignore_list_re: list[Pattern[str]]) -> bool:
+     """Determines if the element is matched in a regex ignore-list."""
+-    return any(file_pattern.match(element) for file_pattern in ignore_list_re)
++    return any(file_pattern.search(element) for file_pattern in ignore_list_re)
+ 
+ 
+ def expand_modules(
+diff --git a/pylint/lint/pylinter.py b/pylint/lint/pylinter.py
+index 53345a6b..6c8caa61 100644
+--- a/pylint/lint/pylinter.py
++++ b/pylint/lint/pylinter.py
+@@ -31,7 +31,7 @@ from pylint.constants import (
+ )
+ from pylint.lint.base_options import _make_linter_options
+ from pylint.lint.caching import load_results, save_results
+-from pylint.lint.expand_modules import expand_modules
++from pylint.lint.expand_modules import expand_modules, _is_in_ignore_list_re
+ from pylint.lint.message_state_handler import _MessageStateHandler
+ from pylint.lint.parallel import check_parallel
+ from pylint.lint.report_functions import (
+@@ -336,6 +336,11 @@ class PyLinter(
+         )
+         self._option_groups = value
+ 
++    @property
++    def _ignore_paths(self):
++        """Return the ignore_paths configuration."""
++        return self.config.ignore_paths
++
+     def load_default_plugins(self) -> None:
+         checkers.initialize(self)
+         reporters.initialize(self)
+@@ -564,31 +569,58 @@ class PyLinter(
+             if not msg.may_be_emitted():
+                 self._msgs_state[msg.msgid] = False
+ 
+-    @staticmethod
+-    def _discover_files(files_or_modules: Sequence[str]) -> Iterator[str]:
++    def _should_ignore_path(self, path: str) -> bool:
++        """Return True if path should be ignored according to ignore configuration."""
++        import os
++        # Check full path against ignore-paths regex
++        if _is_in_ignore_list_re(path, self._ignore_paths):
++            return True
++        # Check each path component against ignore list and ignore-patterns
++        # Walk up from leaf to root
++        head = path
++        while head and head != os.path.dirname(head):
++            basename = os.path.basename(head)
++            if basename in self.config.ignore:
++                return True
++            if _is_in_ignore_list_re(basename, self.config.ignore_patterns):
++                return True
++            head = os.path.dirname(head)
++            if not head:
++                break
++        return False
++
++    def _discover_files(self, files_or_modules: Sequence[str]) -> Iterator[str]:
+         """Discover python modules and packages in sub-directory.
+ 
+         Returns iterator of paths to discovered modules and packages.
+         """
++        import os
+         for something in files_or_modules:
+             if os.path.isdir(something) and not os.path.isfile(
+                 os.path.join(something, "__init__.py")
+             ):
+                 skip_subtrees: list[str] = []
+-                for root, _, files in os.walk(something):
++                for root, dirs, files in os.walk(something):
++                    # Modify dirs in-place to skip ignored directories
++                    dirs[:] = [d for d in dirs if not self._should_ignore_path(os.path.join(root, d))]
+                     if any(root.startswith(s) for s in skip_subtrees):
+                         # Skip subtree of already discovered package.
+                         continue
+                     if "__init__.py" in files:
+                         skip_subtrees.append(root)
++                        if self._should_ignore_path(root):
++                            continue
+                         yield root
+                     else:
+-                        yield from (
+-                            os.path.join(root, file)
+-                            for file in files
+-                            if file.endswith(".py")
+-                        )
++                        for file in files:
++                            if file.endswith(".py"):
++                                filepath = os.path.join(root, file)
++                                if self._should_ignore_path(filepath):
++                                    continue
++                                yield filepath
+             else:
++                if self._should_ignore_path(something):
++                    continue
+                 yield something
+ 
+     def check(self, files_or_modules: Sequence[str] | str) -> None:
+@@ -631,6 +663,7 @@ class PyLinter(
+                 files_or_modules,
+             )
+ 
++
+     def check_single_file(self, name: str, filepath: str, modname: str) -> None:
+         warnings.warn(
+             "In pylint 3.0, the checkers check_single_file function will be removed. "
+@@ -639,6 +672,7 @@ class PyLinter(
+         )
+         self.check_single_file_item(FileItem(name, filepath, modname))
+ 
++
+     def check_single_file_item(self, file: FileItem) -> None:
+         """Check single file item.
+ 
+@@ -880,6 +914,7 @@ class PyLinter(
+             ) from ex
+         return None
+ 
++
+     def check_astroid_module(
+         self,
+         ast_node: nodes.Module,
+@@ -959,7 +994,6 @@ class PyLinter(
+                 self.config.extension_pkg_whitelist
+             )
+         self.stats.reset_message_count()
+-        self._ignore_paths = self.linter.config.ignore_paths
+ 
+     def generate_reports(self) -> int | None:
+         """Close the whole package /module, it's time to make reports !

@@ -1,0 +1,88 @@
+diff --git a/sympy/polys/densearith.py b/sympy/polys/densearith.py
+index bce08bb356..a74f14b7c9 100644
+--- a/sympy/polys/densearith.py
++++ b/sympy/polys/densearith.py
+@@ -269,7 +269,7 @@ def dup_mul_ground(f, c, K):
+     if not c or not f:
+         return []
+     else:
+-        return [ cf * c for cf in f ]
++        return dup_strip([ cf * c for cf in f ])
+ 
+ 
+ def dmp_mul_ground(f, c, u, K):
+@@ -291,8 +291,7 @@ def dmp_mul_ground(f, c, u, K):
+ 
+     v = u - 1
+ 
+-    return [ dmp_mul_ground(cf, c, v, K) for cf in f ]
+-
++    return dmp_strip([ dmp_mul_ground(cf, c, v, K) for cf in f ], u)
+ 
+ def dup_quo_ground(f, c, K):
+     """
+@@ -318,10 +317,9 @@ def dup_quo_ground(f, c, K):
+         return f
+ 
+     if K.is_Field:
+-        return [ K.quo(cf, c) for cf in f ]
++        return dup_strip([ K.quo(cf, c) for cf in f ])
+     else:
+-        return [ cf // c for cf in f ]
+-
++        return dup_strip([ cf // c for cf in f ])
+ 
+ def dmp_quo_ground(f, c, u, K):
+     """
+@@ -346,8 +344,7 @@ def dmp_quo_ground(f, c, u, K):
+ 
+     v = u - 1
+ 
+-    return [ dmp_quo_ground(cf, c, v, K) for cf in f ]
+-
++    return dmp_strip([ dmp_quo_ground(cf, c, v, K) for cf in f ], u)
+ 
+ def dup_exquo_ground(f, c, K):
+     """
+@@ -359,8 +356,8 @@ def dup_exquo_ground(f, c, K):
+     >>> from sympy.polys import ring, QQ
+     >>> R, x = ring("x", QQ)
+ 
+-    >>> R.dup_exquo_ground(x**2 + 2, QQ(2))
+-    1/2*x**2 + 1
++    >>> R.dup_exquo_ground(3*x**2 + 2, QQ(2))
++    3/2*x**2 + 1
+ 
+     """
+     if not c:
+@@ -368,8 +365,7 @@ def dup_exquo_ground(f, c, K):
+     if not f:
+         return f
+ 
+-    return [ K.exquo(cf, c) for cf in f ]
+-
++    return dup_strip([ K.exquo(cf, c) for cf in f ])
+ 
+ def dmp_exquo_ground(f, c, u, K):
+     """
+@@ -381,8 +377,8 @@ def dmp_exquo_ground(f, c, u, K):
+     >>> from sympy.polys import ring, QQ
+     >>> R, x,y = ring("x,y", QQ)
+ 
+-    >>> R.dmp_exquo_ground(x**2*y + 2*x, QQ(2))
+-    1/2*x**2*y + x
++    >>> R.dmp_exquo_ground(2*x**2*y + 3*x, QQ(2))
++    x**2*y + 3/2*x
+ 
+     """
+     if not u:
+@@ -390,8 +386,7 @@ def dmp_exquo_ground(f, c, u, K):
+ 
+     v = u - 1
+ 
+-    return [ dmp_exquo_ground(cf, c, v, K) for cf in f ]
+-
++    return dmp_strip([ dmp_exquo_ground(cf, c, v, K) for cf in f ], u)
+ 
+ def dup_lshift(f, n, K):
+     """

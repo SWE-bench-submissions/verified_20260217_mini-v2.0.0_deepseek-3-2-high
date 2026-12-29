@@ -1,0 +1,131 @@
+diff --git a/django/db/migrations/operations/models.py b/django/db/migrations/operations/models.py
+index c120f5d32d..61f1ee6dd7 100644
+--- a/django/db/migrations/operations/models.py
++++ b/django/db/migrations/operations/models.py
+@@ -411,6 +411,9 @@ class ModelOptionOperation(ModelOperation):
+     def reduce(self, operation, app_label):
+         if isinstance(operation, (self.__class__, DeleteModel)) and self.name_lower == operation.name_lower:
+             return [operation]
++        if isinstance(operation, ModelOptionOperation) and self.name_lower == operation.name_lower:
++            # Different ModelOptionOperation on the same model can be reordered.
++            return True
+         return super().reduce(operation, app_label)
+ 
+ 
+diff --git a/tests/migrations/test_autodetector.py b/tests/migrations/test_autodetector.py
+index d25b14cedb..b82448ac1a 100644
+--- a/tests/migrations/test_autodetector.py
++++ b/tests/migrations/test_autodetector.py
+@@ -1570,27 +1570,18 @@ class AutodetectorTests(TestCase):
+         )
+         # Right number/type of migrations?
+         self.assertNumberMigrations(changes, "otherapp", 1)
+-        self.assertOperationTypes(changes, 'otherapp', 0, [
+-            'AlterUniqueTogether',
+-            'AlterIndexTogether',
+-            'AlterUniqueTogether',
+-            'AlterIndexTogether',
++        self.assertOperationTypes(changes, "otherapp", 0, [
++            "AlterUniqueTogether",
++            "AlterIndexTogether",
+         ])
+         self.assertOperationAttributes(
+-            changes, 'otherapp', 0, 0, name='book', unique_together=set(),
+-        )
+-        self.assertOperationAttributes(
+-            changes, 'otherapp', 0, 1, name='book', index_together=set(),
++            changes, "otherapp", 0, 0, name="book",
++            unique_together={("title", "author")},
+         )
+         self.assertOperationAttributes(
+-            changes, 'otherapp', 0, 2, name='book',
+-            unique_together={('title', 'author')},
++            changes, "otherapp", 0, 1, name="book",
++            index_together={("title", "author")},
+         )
+-        self.assertOperationAttributes(
+-            changes, 'otherapp', 0, 3, name='book',
+-            index_together={('title', 'author')},
+-        )
+-
+     def test_add_field_and_foo_together(self):
+         """
+         Added fields will be created before using them in index/unique_together.
+@@ -1636,31 +1627,22 @@ class AutodetectorTests(TestCase):
+         )
+         # Right number/type of migrations?
+         self.assertNumberMigrations(changes, "otherapp", 1)
+-        self.assertOperationTypes(changes, 'otherapp', 0, [
+-            'AlterUniqueTogether',
+-            'AlterIndexTogether',
+-            'AlterUniqueTogether',
+-            'AlterIndexTogether',
+-            'RemoveField',
++        self.assertOperationTypes(changes, "otherapp", 0, [
++            "AlterUniqueTogether",
++            "AlterIndexTogether",
++            "RemoveField",
+         ])
+         self.assertOperationAttributes(
+-            changes, 'otherapp', 0, 0, name='book', unique_together=set(),
++            changes, "otherapp", 0, 0, name="book",
++            unique_together={("author", "title")},
+         )
+         self.assertOperationAttributes(
+-            changes, 'otherapp', 0, 1, name='book', index_together=set(),
++            changes, "otherapp", 0, 1, name="book",
++            index_together={("author", "title")},
+         )
+         self.assertOperationAttributes(
+-            changes, 'otherapp', 0, 2, name='book',
+-            unique_together={('author', 'title')},
++            changes, "otherapp", 0, 2, model_name="book", name="newfield",
+         )
+-        self.assertOperationAttributes(
+-            changes, 'otherapp', 0, 3, name='book',
+-            index_together={('author', 'title')},
+-        )
+-        self.assertOperationAttributes(
+-            changes, 'otherapp', 0, 4, model_name='book', name='newfield',
+-        )
+-
+     def test_alter_field_and_foo_together(self):
+         """Fields are altered after deleting some index/unique_together."""
+         initial_author = ModelState('testapp', 'Author', [
+@@ -1740,28 +1722,19 @@ class AutodetectorTests(TestCase):
+         )
+         # Right number/type of migrations?
+         self.assertNumberMigrations(changes, "otherapp", 1)
+-        self.assertOperationTypes(changes, 'otherapp', 0, [
+-            'RenameField',
+-            'AlterUniqueTogether',
+-            'AlterIndexTogether',
+-            'AlterUniqueTogether',
+-            'AlterIndexTogether',
++        self.assertOperationTypes(changes, "otherapp", 0, [
++            "RenameField",
++            "AlterUniqueTogether",
++            "AlterIndexTogether",
+         ])
+         self.assertOperationAttributes(
+-            changes, 'otherapp', 0, 1, name='book', unique_together=set(),
+-        )
+-        self.assertOperationAttributes(
+-            changes, 'otherapp', 0, 2, name='book', index_together=set(),
++            changes, "otherapp", 0, 1, name="book",
++            unique_together={("title", "newfield2")},
+         )
+         self.assertOperationAttributes(
+-            changes, 'otherapp', 0, 3, name='book',
+-            unique_together={('title', 'newfield2')},
++            changes, "otherapp", 0, 2, name="book",
++            index_together={("title", "newfield2")},
+         )
+-        self.assertOperationAttributes(
+-            changes, 'otherapp', 0, 4, name='book',
+-            index_together={('title', 'newfield2')},
+-        )
+-
+     def test_proxy(self):
+         """The autodetector correctly deals with proxy models."""
+         # First, we test adding a proxy model

@@ -1,0 +1,54 @@
+diff --git a/sklearn/utils/_set_output.py b/sklearn/utils/_set_output.py
+index 335773c6a..ad0bf482f 100644
+--- a/sklearn/utils/_set_output.py
++++ b/sklearn/utils/_set_output.py
+@@ -52,16 +52,46 @@ def _wrap_in_pandas_container(
+ 
+     pd = check_pandas_support("Setting output container to 'pandas'")
+ 
++    # Determine number of samples in data_to_wrap
++    if hasattr(data_to_wrap, 'shape'):
++        n_samples = data_to_wrap.shape[0]
++    else:
++        # Should be a pandas DataFrame or Series
++        n_samples = len(data_to_wrap)
++
++    # Determine number of columns if needed
++    if hasattr(data_to_wrap, 'shape') and len(data_to_wrap.shape) > 1:
++        n_columns = data_to_wrap.shape[1]
++    elif hasattr(data_to_wrap, 'ndim') and data_to_wrap.ndim > 1:
++        n_columns = data_to_wrap.shape[1]
++    elif hasattr(data_to_wrap, 'columns'):
++        n_columns = len(data_to_wrap.columns)
++    else:
++        # Assume a single column (e.g., Series, 1D array)
++        n_columns = 1
++
+     if isinstance(data_to_wrap, pd.DataFrame):
+         if columns is not None:
+-            data_to_wrap.columns = columns
++            # Only assign columns if length matches
++            if len(columns) == n_columns:
++                data_to_wrap.columns = columns
++            # else skip (maybe mismatch due to aggregation)
+         if index is not None:
+-            data_to_wrap.index = index
++            # Only assign index if length matches
++            if len(index) == n_samples:
++                data_to_wrap.index = index
++            # else skip (aggregation changed number of rows)
+         return data_to_wrap
+ 
++    # Create new DataFrame
++    # Only pass index if length matches
++    if index is not None and len(index) != n_samples:
++        index = None
++    # Only pass columns if length matches
++    if columns is not None and len(columns) != n_columns:
++        columns = None
+     return pd.DataFrame(data_to_wrap, index=index, columns=columns)
+ 
+-
+ def _get_output_config(method, estimator=None):
+     """Get output config based on estimator and global configuration.
+ 

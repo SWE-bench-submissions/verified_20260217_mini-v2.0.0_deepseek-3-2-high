@@ -1,0 +1,44 @@
+diff --git a/pylint/config/argument.py b/pylint/config/argument.py
+index 3c295151..a295b7a4 100644
+--- a/pylint/config/argument.py
++++ b/pylint/config/argument.py
+@@ -111,13 +111,10 @@ def _regexp_paths_csv_transfomer(value: str) -> Sequence[Pattern[str]]:
+     """Transforms a comma separated list of regular expressions paths."""
+     patterns: list[Pattern[str]] = []
+     for pattern in _csv_transformer(value):
+-        patterns.append(
+-            re.compile(
+-                str(pathlib.PureWindowsPath(pattern)).replace("\\", "\\\\")
+-                + "|"
+-                + pathlib.PureWindowsPath(pattern).as_posix()
+-            )
+-        )
++        # Replace forward slashes with character class matching both / and \\
++        # This handles Windows paths when patterns use forward slashes
++        transformed = pattern.replace("/", "[/\\\\]")
++        patterns.append(re.compile(transformed))
+     return patterns
+ 
+ 
+diff --git a/pylint/config/option.py b/pylint/config/option.py
+index 5043fe76..7e9a9477 100644
+--- a/pylint/config/option.py
++++ b/pylint/config/option.py
+@@ -38,13 +38,10 @@ def _regexp_paths_csv_validator(
+         return value
+     patterns = []
+     for val in _csv_validator(_, name, value):
+-        patterns.append(
+-            re.compile(
+-                str(pathlib.PureWindowsPath(val)).replace("\\", "\\\\")
+-                + "|"
+-                + pathlib.PureWindowsPath(val).as_posix()
+-            )
+-        )
++        # Replace forward slashes with character class matching both / and \\
++        # This handles Windows paths when patterns use forward slashes
++        transformed = val.replace("/", "[/\\\\]")
++        patterns.append(re.compile(transformed))
+     return patterns
+ 
+ 

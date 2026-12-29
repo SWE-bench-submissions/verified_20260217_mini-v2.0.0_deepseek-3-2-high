@@ -1,0 +1,35 @@
+diff --git a/seaborn/_core/scales.py b/seaborn/_core/scales.py
+index 55874bf2..3e20765e 100644
+--- a/seaborn/_core/scales.py
++++ b/seaborn/_core/scales.py
+@@ -378,11 +378,29 @@ class ContinuousBase(Scale):
+             axis.set_view_interval(vmin, vmax)
+             locs = axis.major.locator()
+             locs = locs[(vmin <= locs) & (locs <= vmax)]
+-            labels = axis.major.formatter.format_ticks(locs)
++            labels = self._get_legend_labels(axis.major.formatter, locs)
+             new._legend = list(locs), list(labels)
+ 
+         return new
+ 
++    def _get_legend_labels(self, formatter, locs):
++        """Generate legend labels, incorporating offset if present."""
++        # Ensure formatter knows the tick locations, needed for offset computation
++        formatter.set_locs(locs)
++        labels = formatter.format_ticks(locs)
++        # Check if formatter has offset that should be included in legend
++        if hasattr(formatter, 'get_offset'):
++            offset = formatter.get_offset()
++            if offset:
++                # Use format_data_short which includes full precision without offset
++                # (i.e., the actual data values)
++                if hasattr(formatter, 'format_data_short'):
++                    labels = [formatter.format_data_short(loc) for loc in locs]
++                else:
++                    # fallback to format_data
++                    labels = [formatter.format_data(loc) for loc in locs]
++        return labels
++
+     def _get_transform(self):
+ 
+         arg = self.trans

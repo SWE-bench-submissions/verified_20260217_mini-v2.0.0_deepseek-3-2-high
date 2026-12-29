@@ -1,0 +1,56 @@
+diff --git a/src/_pytest/logging.py b/src/_pytest/logging.py
+index 11031f2f2..6a777c85e 100644
+--- a/src/_pytest/logging.py
++++ b/src/_pytest/logging.py
+@@ -287,7 +287,7 @@ _HandlerType = TypeVar("_HandlerType", bound=logging.Handler)
+ class catching_logs:
+     """Context manager that prepares the whole logging machinery properly."""
+ 
+-    __slots__ = ("handler", "level", "orig_level")
++    __slots__ = ("handler", "level", "orig_level", "handler_orig_level")
+ 
+     def __init__(self, handler: _HandlerType, level: Optional[int] = None) -> None:
+         self.handler = handler
+@@ -296,6 +296,7 @@ class catching_logs:
+     def __enter__(self):
+         root_logger = logging.getLogger()
+         if self.level is not None:
++            self.handler_orig_level = self.handler.level
+             self.handler.setLevel(self.level)
+         root_logger.addHandler(self.handler)
+         if self.level is not None:
+@@ -307,6 +308,7 @@ class catching_logs:
+         root_logger = logging.getLogger()
+         if self.level is not None:
+             root_logger.setLevel(self.orig_level)
++            self.handler.setLevel(self.handler_orig_level)
+         root_logger.removeHandler(self.handler)
+ 
+ 
+@@ -346,6 +348,7 @@ class LogCaptureFixture:
+         self._item = item
+         # dict of log name -> log level
+         self._initial_logger_levels = {}  # type: Dict[Optional[str], int]
++        self._initial_handler_level = None
+ 
+     def _finalize(self) -> None:
+         """Finalizes the fixture.
+@@ -357,6 +360,9 @@ class LogCaptureFixture:
+             logger = logging.getLogger(logger_name)
+             logger.setLevel(level)
+ 
++        if self._initial_handler_level is not None:
++            self.handler.setLevel(self._initial_handler_level)
++
+     @property
+     def handler(self) -> LogCaptureHandler:
+         """
+@@ -433,6 +439,8 @@ class LogCaptureFixture:
+         logger_obj = logging.getLogger(logger)
+         # save the original log-level to restore it during teardown
+         self._initial_logger_levels.setdefault(logger, logger_obj.level)
++        if self._initial_handler_level is None:
++            self._initial_handler_level = self.handler.level
+         logger_obj.setLevel(level)
+         self.handler.setLevel(level)
+ 

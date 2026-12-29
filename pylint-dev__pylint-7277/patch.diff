@@ -1,0 +1,45 @@
+diff --git a/pylint/__init__.py b/pylint/__init__.py
+index 9f3dd74e..259adaac 100644
+--- a/pylint/__init__.py
++++ b/pylint/__init__.py
+@@ -86,7 +86,7 @@ def modify_sys_path() -> None:
+     stdlib or pylint's own modules.
+     CPython issue: https://bugs.python.org/issue33053
+ 
+-    - Remove the first entry. This will always be either "" or the working directory
++    - Remove the first entry if it is '', '.' or the working directory.
+     - Remove the working directory from the second and third entries
+       if PYTHONPATH includes a ":" at the beginning or the end.
+       https://github.com/PyCQA/pylint/issues/3636
+@@ -96,13 +96,25 @@ def modify_sys_path() -> None:
+       if pylint is installed in an editable configuration (as the last item).
+       https://github.com/PyCQA/pylint/issues/4161
+     """
+-    sys.path.pop(0)
+-    env_pythonpath = os.environ.get("PYTHONPATH", "")
+     cwd = os.getcwd()
+-    if env_pythonpath.startswith(":") and env_pythonpath not in (f":{cwd}", ":."):
++    # Remove first entry if it's cwd, "." or ""
++    if sys.path and sys.path[0] in ("", ".", cwd):
+         sys.path.pop(0)
+-    elif env_pythonpath.endswith(":") and env_pythonpath not in (f"{cwd}:", ".:"):
+-        sys.path.pop(1)
+-
++        first_removed = True
++    else:
++        first_removed = False
+ 
++    env_pythonpath = os.environ.get("PYTHONPATH", "")
++    # Determine which index to remove based on PYTHONPATH and whether first entry removed
++    if env_pythonpath.startswith(":") and env_pythonpath not in (f":{cwd}", ":."):
++        # Remove the entry that corresponds to the second original entry
++        idx = 0 if first_removed else 1
++        # Only remove if the entry at idx is cwd, "." or ""
++        if idx < len(sys.path) and sys.path[idx] in ("", ".", cwd):
++            sys.path.pop(idx)
++    elif env_pythonpath.endswith(":") and env_pythonpath not in (f"{cwd}:", ".:"):
++        # Remove the entry that corresponds to the third original entry
++        idx = 1 if first_removed else 2
++        if idx < len(sys.path) and sys.path[idx] in ("", ".", cwd):
++            sys.path.pop(idx)
+ version = __version__

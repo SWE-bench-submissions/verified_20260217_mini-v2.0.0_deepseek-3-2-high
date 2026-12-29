@@ -1,0 +1,37 @@
+diff --git sympy/core/numbers.py sympy/core/numbers.py
+index 52f7ea45ad..3acc121bee 100644
+--- sympy/core/numbers.py
++++ sympy/core/numbers.py
+@@ -1627,18 +1627,24 @@ def __new__(cls, p, q=None, gcd=None):
+ 
+         if not isinstance(p, SYMPY_INTS):
+             p = Rational(p)
+-            q *= p.q
+-            p = p.p
+-        else:
+-            p = int(p)
+-
+         if not isinstance(q, SYMPY_INTS):
+             q = Rational(q)
+-            p *= q.q
+-            q = q.p
++
++        if isinstance(p, Rational):
++            p_num = p.p
++            p_den = p.q
++        else:
++            p_num = int(p)
++            p_den = 1
++        if isinstance(q, Rational):
++            q_num = q.p
++            q_den = q.q
+         else:
+-            q = int(q)
++            q_num = int(q)
++            q_den = 1
+ 
++        p = p_num * q_den
++        q = p_den * q_num
+         # p and q are now ints
+         if q == 0:
+             if p == 0:

@@ -1,0 +1,60 @@
+diff --git a/sklearn/compose/_column_transformer.py b/sklearn/compose/_column_transformer.py
+index 466a88bee..36add7bad 100644
+--- a/sklearn/compose/_column_transformer.py
++++ b/sklearn/compose/_column_transformer.py
+@@ -249,6 +249,11 @@ boolean mask array or callable
+ 
+             yield (name, trans, column, get_weight(name))
+ 
++    def __len__(self):
++        """Return the number of transformers."""
++        return len(self.transformers)
++
++
+     def _validate_transformers(self):
+         if not self.transformers:
+             return
+diff --git a/sklearn/ensemble/voting_classifier.py b/sklearn/ensemble/voting_classifier.py
+index 63e0ee94a..afe49148a 100644
+--- a/sklearn/ensemble/voting_classifier.py
++++ b/sklearn/ensemble/voting_classifier.py
+@@ -131,6 +131,11 @@ class VotingClassifier(_BaseComposition, ClassifierMixin, TransformerMixin):
+         self.n_jobs = n_jobs
+         self.flatten_transform = flatten_transform
+ 
++    def __len__(self):
++        """Return the number of estimators."""
++        return len(self.estimators)
++
++
+     @property
+     def named_estimators(self):
+         return Bunch(**dict(self.estimators))
+diff --git a/sklearn/pipeline.py b/sklearn/pipeline.py
+index 7eaf9a46f..af03d2b17 100644
+--- a/sklearn/pipeline.py
++++ b/sklearn/pipeline.py
+@@ -219,6 +219,11 @@ class Pipeline(_BaseComposition):
+             return self.named_steps[ind]
+         return est
+ 
++    def __len__(self):
++        """Return the number of steps in the pipeline."""
++        return len(self.steps)
++
++
+     @property
+     def _estimator_type(self):
+         return self.steps[-1][1]._estimator_type
+@@ -771,6 +776,11 @@ class FeatureUnion(_BaseComposition, TransformerMixin):
+                 for name, trans in self.transformer_list
+                 if trans is not None and trans != 'drop')
+ 
++    def __len__(self):
++        """Return the number of transformers in the feature union."""
++        return len(self.transformer_list)
++
++
+     def get_feature_names(self):
+         """Get feature names from all transformers.
+ 

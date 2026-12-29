@@ -1,0 +1,30 @@
+diff --git a/django/db/migrations/autodetector.py b/django/db/migrations/autodetector.py
+index 30616c0172..6f1ad0d7dd 100644
+--- a/django/db/migrations/autodetector.py
++++ b/django/db/migrations/autodetector.py
+@@ -220,6 +220,8 @@ class MigrationAutodetector:
+             for app_label, model_name in self.kept_model_keys
+             for field_name in self.to_state.models[app_label, model_name].fields
+         }
++        self.removed_field_keys = self.old_field_keys - self.new_field_keys
++        self.added_field_keys = self.new_field_keys - self.old_field_keys
+ 
+     def _generate_through_model_map(self):
+         """Through model map generation."""
+@@ -563,6 +565,16 @@ class MigrationAutodetector:
+                 if isinstance(base, str) and "." in base:
+                     base_app_label, base_name = base.split(".", 1)
+                     dependencies.append((base_app_label, base_name, None, True))
++            # Prevent FieldError when moving a field to a subclass (see #21890).
++            # Depend on any removed fields with the same name from parent class
++            for field_name in model_state.fields:
++                if field_name in related_fields:
++                    continue
++                for base in model_state.bases:
++                    if isinstance(base, str) and "." in base:
++                        base_app_label, base_name = base.split(".", 1)
++                        if (base_app_label, base_name, field_name) in self.removed_field_keys:
++                            dependencies.append((base_app_label, base_name, field_name, False))
+             # Depend on the other end of the primary key if it's a relation
+             if primary_key_rel:
+                 dependencies.append((

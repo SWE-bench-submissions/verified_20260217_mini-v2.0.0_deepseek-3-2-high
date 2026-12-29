@@ -1,0 +1,42 @@
+diff --git a/requests/auth.py b/requests/auth.py
+index a3de123..2c0301f 100644
+--- a/requests/auth.py
++++ b/requests/auth.py
+@@ -70,6 +70,12 @@ class HTTPDigestAuth(AuthBase):
+         realm = self.chal['realm']
+         nonce = self.chal['nonce']
+         qop = self.chal.get('qop')
++        # Determine selected qop token
++        selected_qop = None
++        if qop is not None:
++            tokens = qop.split(",")
++            if "auth" in tokens:
++                selected_qop = "auth"
+         algorithm = self.chal.get('algorithm')
+         opaque = self.chal.get('opaque')
+ 
+@@ -120,13 +126,13 @@ class HTTPDigestAuth(AuthBase):
+         s += os.urandom(8)
+ 
+         cnonce = (hashlib.sha1(s).hexdigest()[:16])
+-        noncebit = "%s:%s:%s:%s:%s" % (nonce, ncvalue, cnonce, qop, HA2)
++        noncebit = "%s:%s:%s:%s:%s" % (nonce, ncvalue, cnonce, selected_qop, HA2)
+         if _algorithm == 'MD5-SESS':
+             HA1 = hash_utf8('%s:%s:%s' % (HA1, nonce, cnonce))
+ 
+         if qop is None:
+             respdig = KD(HA1, "%s:%s" % (nonce, HA2))
+-        elif qop == 'auth' or 'auth' in qop.split(','):
++        elif selected_qop == "auth":
+             respdig = KD(HA1, noncebit)
+         else:
+             # XXX handle auth-int.
+@@ -144,7 +150,7 @@ class HTTPDigestAuth(AuthBase):
+         if entdig:
+             base += ', digest="%s"' % entdig
+         if qop:
+-            base += ', qop=auth, nc=%s, cnonce="%s"' % (ncvalue, cnonce)
++            base += ', qop="%s", nc=%s, cnonce="%s"' % (selected_qop, ncvalue, cnonce)
+ 
+         return 'Digest %s' % (base)
+ 

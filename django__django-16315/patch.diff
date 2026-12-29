@@ -1,0 +1,33 @@
+diff --git a/django/db/models/sql/compiler.py b/django/db/models/sql/compiler.py
+index 0562a71dd1..bbe6e5ab00 100644
+--- a/django/db/models/sql/compiler.py
++++ b/django/db/models/sql/compiler.py
+@@ -1722,11 +1722,26 @@ class SQLInsertCompiler(SQLCompiler):
+ 
+         placeholder_rows, param_rows = self.assemble_as_sql(fields, value_rows)
+ 
++        # Convert field names to column names for ON CONFLICT clause
++        update_column_names = []
++        unique_column_names = []
++        if self.query.update_fields or self.query.unique_fields:
++            opts = self.query.get_meta()
++            for field_name in self.query.update_fields:
++                field = opts.get_field(field_name)
++                update_column_names.append(field.column)
++            for field_name in self.query.unique_fields:
++                field = opts.get_field(field_name)
++                unique_column_names.append(field.column)
++        else:
++            update_column_names = self.query.update_fields
++            unique_column_names = self.query.unique_fields
++
+         on_conflict_suffix_sql = self.connection.ops.on_conflict_suffix_sql(
+             fields,
+             self.query.on_conflict,
+-            self.query.update_fields,
+-            self.query.unique_fields,
++            update_column_names,
++            unique_column_names,
+         )
+         if (
+             self.returning_fields

@@ -1,0 +1,52 @@
+diff --git a/django/db/models/fields/json.py.bak b/django/db/models/fields/json.py
+index fdca700c9d..62bd0abef7 100644
+--- a/django/db/models/fields/json.py.bak
++++ b/django/db/models/fields/json.py
+@@ -126,10 +126,12 @@ class JSONField(CheckFieldDefaultMixin, Field):
+         )
+ 
+ 
+-def compile_json_path(key_transforms, include_root=True):
++def compile_json_path(key_transforms, include_root=True, treat_numeric_as_string=False):
+     path = ["$"] if include_root else []
+     for key_transform in key_transforms:
+         try:
++            if treat_numeric_as_string:
++                raise ValueError
+             num = int(key_transform)
+         except ValueError:  # non-integer
+             path.append(".")
+@@ -172,7 +174,7 @@ class ContainedBy(PostgresOperatorLookup):
+ class HasKeyLookup(PostgresOperatorLookup):
+     logical_operator = None
+ 
+-    def as_sql(self, compiler, connection, template=None):
++    def as_sql(self, compiler, connection, template=None, treat_numeric_as_string=True):
+         # Process JSON path from the left-hand side.
+         if isinstance(self.lhs, KeyTransform):
+             lhs, lhs_params, lhs_key_transforms = self.lhs.preprocess_lhs(
+@@ -191,13 +193,15 @@ class HasKeyLookup(PostgresOperatorLookup):
+         for key in rhs:
+             if isinstance(key, KeyTransform):
+                 *_, rhs_key_transforms = key.preprocess_lhs(compiler, connection)
++                treat_numeric_as_string_flag = False
+             else:
+                 rhs_key_transforms = [key]
++                treat_numeric_as_string_flag = treat_numeric_as_string
+             rhs_params.append(
+                 "%s%s"
+                 % (
+                     lhs_json_path,
+-                    compile_json_path(rhs_key_transforms, include_root=False),
++                    compile_json_path(rhs_key_transforms, include_root=False, treat_numeric_as_string=treat_numeric_as_string_flag),
+                 )
+             )
+         # Add condition for each key.
+@@ -405,6 +409,7 @@ class KeyTransformIsNull(lookups.IsNull):
+             compiler,
+             connection,
+             template=template,
++            treat_numeric_as_string=False,
+         )
+ 
+ 

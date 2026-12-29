@@ -1,0 +1,52 @@
+diff --git a/django/db/models/sql/compiler.py b/django/db/models/sql/compiler.py
+index a791908caf..37d10da325 100644
+--- a/django/db/models/sql/compiler.py
++++ b/django/db/models/sql/compiler.py
+@@ -409,18 +409,23 @@ class SQLCompiler:
+ 
+     def get_combinator_sql(self, combinator, all):
+         features = self.connection.features
+-        compilers = [
+-            query.get_compiler(self.using, self.connection)
+-            for query in self.query.combined_queries if not query.is_empty()
+-        ]
++        # Create a mutable list of combined queries
++        combined_queries = list(self.query.combined_queries)
++        compilers = []
++        compiler_indices = []
++        for idx, query in enumerate(combined_queries):
++            if not query.is_empty():
++                compilers.append(query.get_compiler(self.using, self.connection))
++                compiler_indices.append(idx)
++        
+         if not features.supports_slicing_ordering_in_compound:
+-            for query, compiler in zip(self.query.combined_queries, compilers):
++            for query, compiler in zip(combined_queries, compilers):
+                 if query.low_mark or query.high_mark:
+                     raise DatabaseError('LIMIT/OFFSET not allowed in subqueries of compound statements.')
+                 if compiler.get_order_by():
+                     raise DatabaseError('ORDER BY not allowed in subqueries of compound statements.')
+         parts = ()
+-        for compiler in compilers:
++        for idx, compiler in zip(compiler_indices, compilers):
+             try:
+                 # If the columns list is limited, then all combined queries
+                 # must have the same columns list. Set the selects defined on
+@@ -432,6 +437,8 @@ class SQLCompiler:
+                         *self.query.values_select,
+                         *self.query.annotation_select,
+                     ))
++                    # Update the combined_queries list with the cloned query
++                    combined_queries[idx] = compiler.query
+                 part_sql, part_args = compiler.as_sql()
+                 if compiler.query.combinator:
+                     # Wrap in a subquery if wrapping in parentheses isn't
+@@ -451,6 +458,8 @@ class SQLCompiler:
+                 raise
+         if not parts:
+             raise EmptyResultSet
++        # Update combined_queries if any queries were cloned
++        self.query.combined_queries = tuple(combined_queries)
+         combinator_sql = self.connection.ops.set_operators[combinator]
+         if all and combinator == 'union':
+             combinator_sql += ' ALL'

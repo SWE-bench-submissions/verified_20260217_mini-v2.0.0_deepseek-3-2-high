@@ -1,0 +1,38 @@
+diff --git a/django/utils/autoreload.py b/django/utils/autoreload.py
+index cc65c043ab..3ab50899de 100644
+--- a/django/utils/autoreload.py
++++ b/django/utils/autoreload.py
+@@ -220,6 +220,13 @@ def get_child_arguments():
+     py_script = Path(sys.argv[0])
+ 
+     args = [sys.executable] + ['-W%s' % o for o in sys.warnoptions]
++    # Add -X options
++    if hasattr(sys, '_xoptions'):
++        for opt, val in sys._xoptions.items():
++            if val is True:
++                args.append('-X' + opt)
++            else:
++                args.append('-X' + opt + '=' + str(val))
+     # __spec__ is set when the server was started with the `-m` option,
+     # see https://docs.python.org/3/reference/import.html#main-spec
+     # __spec__ may not exist, e.g. when running in a Conda env.
+@@ -237,7 +244,18 @@ def get_child_arguments():
+         exe_entrypoint = py_script.with_suffix('.exe')
+         if exe_entrypoint.exists():
+             # Should be executed directly, ignoring sys.executable.
+-            return [exe_entrypoint, *sys.argv[1:]]
++            exe_args = [exe_entrypoint]
++            # Add -W options
++            exe_args.extend('-W%s' % o for o in sys.warnoptions)
++            # Add -X options
++            if hasattr(sys, '_xoptions'):
++                for opt, val in sys._xoptions.items():
++                    if val is True:
++                        exe_args.append('-X' + opt)
++                    else:
++                        exe_args.append('-X' + opt + '=' + str(val))
++            exe_args.extend(sys.argv[1:])
++            return exe_args
+         script_entrypoint = py_script.with_name('%s-script.py' % py_script.name)
+         if script_entrypoint.exists():
+             # Should be executed as usual.

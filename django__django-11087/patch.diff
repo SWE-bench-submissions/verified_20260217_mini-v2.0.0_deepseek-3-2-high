@@ -1,0 +1,47 @@
+diff --git a/django/contrib/contenttypes/fields.py b/django/contrib/contenttypes/fields.py
+index ed98ecb48c..e20b06b331 100644
+--- a/django/contrib/contenttypes/fields.py
++++ b/django/contrib/contenttypes/fields.py
+@@ -473,12 +473,18 @@ class GenericRelation(ForeignObject):
+         """
+         Return all objects related to ``objs`` via this ``GenericRelation``.
+         """
+-        return self.remote_field.model._base_manager.db_manager(using).filter(**{
++        queryset = self.remote_field.model._base_manager.db_manager(using).filter(**{
+             "%s__pk" % self.content_type_field_name: ContentType.objects.db_manager(using).get_for_model(
+                 self.model, for_concrete_model=self.for_concrete_model).pk,
+             "%s__in" % self.object_id_field_name: [obj.pk for obj in objs]
+         })
+-
++        # Only fetch the primary key and the generic foreign key fields to avoid
++        # fetching unnecessary fields that may contain invalid data (e.g., invalid UTF-8).
++        model = self.remote_field.model
++        fields = [model._meta.pk.name, self.content_type_field_name, self.object_id_field_name]
++        # Remove duplicates in case any of these fields are the same (unlikely)
++        fields = list(dict.fromkeys(fields))
++        return queryset.only(*fields)
+ 
+ class ReverseGenericManyToOneDescriptor(ReverseManyToOneDescriptor):
+     """
+diff --git a/django/db/models/deletion.py b/django/db/models/deletion.py
+index 3a462f1c4c..605f09b013 100644
+--- a/django/db/models/deletion.py
++++ b/django/db/models/deletion.py
+@@ -232,9 +232,16 @@ class Collector:
+         """
+         Get a QuerySet of objects related to `objs` via the relation `related`.
+         """
+-        return related.related_model._base_manager.using(self.using).filter(
++        queryset = related.related_model._base_manager.using(self.using).filter(
+             **{"%s__in" % related.field.name: objs}
+         )
++        # Only fetch the primary key and the foreign key field to avoid fetching
++        # unnecessary fields that may contain invalid data (e.g., invalid UTF-8).
++        model = related.related_model
++        fields = [model._meta.pk.name]
++        if related.field.name != model._meta.pk.name:
++            fields.append(related.field.name)
++        return queryset.only(*fields)
+ 
+     def instances_with_model(self):
+         for model, instances in self.data.items():

@@ -1,0 +1,71 @@
+diff --git a/django/db/models/fields/__init__.py b/django/db/models/fields/__init__.py
+index d610dc86f0..bc2eb1f3c5 100644
+--- a/django/db/models/fields/__init__.py
++++ b/django/db/models/fields/__init__.py
+@@ -5,6 +5,7 @@ import decimal
+ import operator
+ import uuid
+ import warnings
++import enum
+ from base64 import b64decode, b64encode
+ from functools import partialmethod, total_ordering
+ 
+@@ -572,6 +573,14 @@ class Field(RegisterLookupMixin):
+             return self.get_default()
+         return None
+ 
++    def _convert_enum_value(self, value):
++        """
++        Convert enum members to their underlying values.
++        """
++        if isinstance(value, enum.Enum):
++            return value.value
++        return value
++
+     def to_python(self, value):
+         """
+         Convert the input value into the expected Python data type, raising
+@@ -1008,6 +1017,7 @@ class CharField(Field):
+         return "CharField"
+ 
+     def to_python(self, value):
++        value = self._convert_enum_value(value)
+         if isinstance(value, str) or value is None:
+             return value
+         return str(value)
+@@ -1767,6 +1777,7 @@ class IntegerField(Field):
+         return "IntegerField"
+ 
+     def to_python(self, value):
++        value = self._convert_enum_value(value)
+         if value is None:
+             return value
+         try:
+@@ -1777,7 +1788,6 @@ class IntegerField(Field):
+                 code='invalid',
+                 params={'value': value},
+             )
+-
+     def formfield(self, **kwargs):
+         return super().formfield(**{
+             'form_class': forms.IntegerField,
+diff --git a/django/db/models/query_utils.py b/django/db/models/query_utils.py
+index 189fb4fa44..3a1b73e40c 100644
+--- a/django/db/models/query_utils.py
++++ b/django/db/models/query_utils.py
+@@ -119,6 +119,15 @@ class DeferredAttribute:
+     def __init__(self, field):
+         self.field = field
+ 
++    def __set__(self, instance, value):
++        """
++        Set the field value on the instance, converting enum members to their
++        underlying values.
++        """
++        if hasattr(self.field, '_convert_enum_value'):
++            value = self.field._convert_enum_value(value)
++        instance.__dict__[self.field.attname] = value
++
+     def __get__(self, instance, cls=None):
+         """
+         Retrieve and caches the value from the datastore on the first lookup.

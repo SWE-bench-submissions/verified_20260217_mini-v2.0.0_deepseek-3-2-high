@@ -1,0 +1,36 @@
+diff --git a/sphinx/util/inspect.py b/sphinx/util/inspect.py
+index 15f0d66e2..7b69a013d 100644
+--- a/sphinx/util/inspect.py
++++ b/sphinx/util/inspect.py
+@@ -520,18 +520,26 @@ def signature_from_str(signature: str) -> inspect.Signature:
+     args = definition.args
+     params = []
+ 
++    total_pos = len(args.args)
++    posonlyargs = []
+     if hasattr(args, "posonlyargs"):
+-        for arg in args.posonlyargs:  # type: ignore
++        total_pos += len(args.posonlyargs)
++        posonlyargs = args.posonlyargs
++        for i, arg in enumerate(posonlyargs):
++            if i >= total_pos - len(args.defaults):
++                default = ast_unparse(args.defaults[i - (total_pos - len(args.defaults))])
++            else:
++                default = Parameter.empty
+             annotation = ast_unparse(arg.annotation) or Parameter.empty
+             params.append(Parameter(arg.arg, Parameter.POSITIONAL_ONLY,
+-                                    annotation=annotation))
++                                    default=default, annotation=annotation))
+ 
+     for i, arg in enumerate(args.args):
+-        if len(args.args) - i <= len(args.defaults):
+-            default = ast_unparse(args.defaults[-len(args.args) + i])
++        idx = len(posonlyargs) + i
++        if idx >= total_pos - len(args.defaults):
++            default = ast_unparse(args.defaults[idx - (total_pos - len(args.defaults))])
+         else:
+             default = Parameter.empty
+-
+         annotation = ast_unparse(arg.annotation) or Parameter.empty
+         params.append(Parameter(arg.arg, Parameter.POSITIONAL_OR_KEYWORD,
+                                 default=default, annotation=annotation))

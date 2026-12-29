@@ -1,0 +1,19 @@
+diff --git a/xarray/core/computation.py b/xarray/core/computation.py
+index 3f7e8f74..dbed7d1b 100644
+--- a/xarray/core/computation.py
++++ b/xarray/core/computation.py
+@@ -1860,7 +1860,13 @@ def where(cond, x, y, keep_attrs=None):
+     if keep_attrs is True:
+         # keep the attributes of x, the second parameter, by default to
+         # be consistent with the `where` method of `DataArray` and `Dataset`
+-        keep_attrs = lambda attrs, context: getattr(x, "attrs", {})
++        cond_has_attrs = hasattr(cond, "attrs")
++        x_has_attrs = hasattr(x, "attrs")
++        if not x_has_attrs:
++            keep_attrs = "drop"
++        else:
++            idx = 1 if cond_has_attrs else 0
++            keep_attrs = lambda attrs, context: attrs[idx] if len(attrs) > idx else {}
+ 
+     # alignment for three arguments is complicated, so don't support it yet
+     return apply_ufunc(

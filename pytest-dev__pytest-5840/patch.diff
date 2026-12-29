@@ -1,0 +1,69 @@
+diff --git a/src/_pytest/config/__init__.py b/src/_pytest/config/__init__.py
+index 3a0eca546..ac9081683 100644
+--- a/src/_pytest/config/__init__.py
++++ b/src/_pytest/config/__init__.py
+@@ -406,20 +406,22 @@ class PytestPluginManager(PluginManager):
+         else:
+             directory = path
+ 
+-        directory = unique_path(directory)
++        norm_directory = unique_path(directory)
++        real_directory = directory.realpath()
+ 
+         # XXX these days we may rather want to use config.rootdir
+         # and allow users to opt into looking into the rootdir parent
+         # directories instead of requiring to specify confcutdir
+         clist = []
+-        for parent in directory.parts():
+-            if self._confcutdir and self._confcutdir.relto(parent):
++        for parent in real_directory.parts():
++            norm_parent = unique_path(parent)
++            if self._confcutdir and self._confcutdir.relto(norm_parent):
+                 continue
+             conftestpath = parent.join("conftest.py")
+             if conftestpath.isfile():
+                 mod = self._importconftest(conftestpath)
+                 clist.append(mod)
+-        self._dirpath2confmods[directory] = clist
++        self._dirpath2confmods[norm_directory] = clist
+         return clist
+ 
+     def _rget_with_confmod(self, name, path):
+@@ -435,27 +437,28 @@ class PytestPluginManager(PluginManager):
+         # Use realpath to avoid loading the same conftest twice
+         # with build systems that create build directories containing
+         # symlinks to actual files.
+-        conftestpath = unique_path(conftestpath)
++        normpath = unique_path(conftestpath)
+         try:
+-            return self._conftestpath2mod[conftestpath]
++            return self._conftestpath2mod[normpath]
+         except KeyError:
+-            pkgpath = conftestpath.pypkgpath()
++            realpath = conftestpath.realpath()
++            pkgpath = realpath.pypkgpath()
+             if pkgpath is None:
+-                _ensure_removed_sysmodule(conftestpath.purebasename)
++                _ensure_removed_sysmodule(realpath.purebasename)
+             try:
+-                mod = conftestpath.pyimport()
++                mod = realpath.pyimport()
+                 if (
+                     hasattr(mod, "pytest_plugins")
+                     and self._configured
+                     and not self._using_pyargs
+                 ):
+-                    _fail_on_non_top_pytest_plugins(conftestpath, self._confcutdir)
++                    _fail_on_non_top_pytest_plugins(normpath, self._confcutdir)
+             except Exception:
+-                raise ConftestImportFailure(conftestpath, sys.exc_info())
++                raise ConftestImportFailure(normpath, sys.exc_info())
+ 
+             self._conftest_plugins.add(mod)
+-            self._conftestpath2mod[conftestpath] = mod
+-            dirpath = conftestpath.dirpath()
++            self._conftestpath2mod[normpath] = mod
++            dirpath = normpath.dirpath()
+             if dirpath in self._dirpath2confmods:
+                 for path, mods in self._dirpath2confmods.items():
+                     if path and path.relto(dirpath) or path == dirpath:

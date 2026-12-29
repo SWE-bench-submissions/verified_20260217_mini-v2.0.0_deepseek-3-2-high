@@ -1,0 +1,56 @@
+diff --git a/sympy/physics/quantum/tensorproduct.py b/sympy/physics/quantum/tensorproduct.py
+index 9dd10d219..1ab7c92d9 100644
+--- a/sympy/physics/quantum/tensorproduct.py
++++ b/sympy/physics/quantum/tensorproduct.py
+@@ -143,6 +143,27 @@ def flatten(cls, args):
+     def _eval_adjoint(self):
+         return TensorProduct(*[Dagger(i) for i in self.args])
+ 
++    def _eval_power(self, exp):
++        """Evaluate the power of a tensor product.
++
++        For a tensor product raised to a power, we can distribute the power
++        over the components since tensor product multiplication is component-wise:
++        (A ⊗ B)**n = A**n ⊗ B**n.
++
++        Examples
++        ========
++
++        >>> from sympy.physics.quantum import TensorProduct
++        >>> from sympy import Symbol
++        >>> A = Symbol('A', commutative=False)
++        >>> B = Symbol('B', commutative=False)
++        >>> TensorProduct(A, B)**2
++        (A**2)x(B**2)
++        """
++        # Distribute power over tensor product components
++        new_args = [arg**exp for arg in self.args]
++        return TensorProduct(*new_args)
++
+     def _eval_rewrite(self, pattern, rule, **hints):
+         sargs = self.args
+         terms = [t._eval_rewrite(pattern, rule, **hints) for t in sargs]
+@@ -255,7 +276,7 @@ def _eval_expand_tensorproduct(self, **hints):
+         if add_args:
+             return Add(*add_args)
+         else:
+-            return self
++            return tensor_product_simp(self)
+ 
+     def _eval_trace(self, **kwargs):
+         indices = kwargs.get('indices', None)
+@@ -382,7 +403,13 @@ def tensor_product_simp(e, **hints):
+     if isinstance(e, Add):
+         return Add(*[tensor_product_simp(arg) for arg in e.args])
+     elif isinstance(e, Pow):
+-        return tensor_product_simp(e.base) ** e.exp
++        base = tensor_product_simp(e.base)
++        if isinstance(base, TensorProduct):
++            # Distribute exponent across tensor product arguments
++            new_args = [arg ** e.exp for arg in base.args]
++            return TensorProduct(*new_args)
++        else:
++            return base ** e.exp
+     elif isinstance(e, Mul):
+         return tensor_product_simp_Mul(e)
+     elif isinstance(e, Commutator):

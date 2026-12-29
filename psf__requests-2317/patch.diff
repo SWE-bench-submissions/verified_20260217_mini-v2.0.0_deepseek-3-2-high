@@ -1,0 +1,162 @@
+diff --git a/requests/cookies.py b/requests/cookies.py
+index 831c49c..cd0b169 100644
+--- a/requests/cookies.py
++++ b/requests/cookies.py
+@@ -8,6 +8,12 @@ requests.utils imports from here, so be careful with imports.
+ 
+ import time
+ import collections
++try:
++    from collections.abc import MutableMapping, Mapping, Callable
++except ImportError:
++    MutableMapping = collections.MutableMapping
++    Mapping = collections.Mapping
++    Callable = collections.Callable
+ from .compat import cookielib, urlparse, urlunparse, Morsel
+ 
+ try:
+@@ -156,7 +162,7 @@ class CookieConflictError(RuntimeError):
+     Use .get and .set and include domain and path args in order to be more specific."""
+ 
+ 
+-class RequestsCookieJar(cookielib.CookieJar, collections.MutableMapping):
++class RequestsCookieJar(cookielib.CookieJar, MutableMapping):
+     """Compatibility class; is a cookielib.CookieJar, but exposes a dict interface.
+ 
+     This is the CookieJar we create by default for requests and sessions that
+diff --git a/requests/models.py b/requests/models.py
+index 3f6a4f9..436d9d4 100644
+--- a/requests/models.py
++++ b/requests/models.py
+@@ -8,6 +8,10 @@ This module contains the primary objects that power Requests.
+ """
+ 
+ import collections
++try:
++    from collections.abc import Callable
++except ImportError:
++    Callable = collections.Callable
+ import datetime
+ 
+ from io import BytesIO, UnsupportedOperation
+@@ -166,10 +170,10 @@ class RequestHooksMixin(object):
+         if event not in self.hooks:
+             raise ValueError('Unsupported event specified, with event name "%s"' % (event))
+ 
+-        if isinstance(hook, collections.Callable):
++        if isinstance(hook, Callable):
+             self.hooks[event].append(hook)
+         elif hasattr(hook, '__iter__'):
+-            self.hooks[event].extend(h for h in hook if isinstance(h, collections.Callable))
++            self.hooks[event].extend(h for h in hook if isinstance(h, Callable))
+ 
+     def deregister_hook(self, event, hook):
+         """Deregister a previously registered hook.
+@@ -230,6 +234,9 @@ class Request(RequestHooksMixin):
+         for (k, v) in list(hooks.items()):
+             self.register_hook(event=k, hook=v)
+ 
++        method = to_native_string(method) if method is not None else method
++        url = to_native_string(url) if url is not None else url
++
+         self.method = method
+         self.url = url
+         self.headers = headers
+diff --git a/requests/packages/urllib3/_collections.py b/requests/packages/urllib3/_collections.py
+index d77ebb8..2b0c9a0 100644
+--- a/requests/packages/urllib3/_collections.py
++++ b/requests/packages/urllib3/_collections.py
+@@ -1,4 +1,7 @@
+-from collections import Mapping, MutableMapping
++try:
++    from collections.abc import Mapping, MutableMapping
++except ImportError:
++    from collections import Mapping, MutableMapping
+ try:
+     from threading import RLock
+ except ImportError: # Platform-specific: No threads available
+diff --git a/requests/sessions.py b/requests/sessions.py
+index d701ff2..07a90d6 100644
+--- a/requests/sessions.py
++++ b/requests/sessions.py
+@@ -9,7 +9,10 @@ requests (cookies, auth, proxies).
+ 
+ """
+ import os
+-from collections import Mapping
++try:
++    from collections.abc import Mapping
++except ImportError:
++    from collections import Mapping
+ from datetime import datetime
+ 
+ from .auth import _basic_auth_str
+@@ -425,7 +428,7 @@ class Session(SessionRedirectMixin):
+             If Tuple, ('cert', 'key') pair.
+         """
+ 
+-        method = builtin_str(method)
++        method = to_native_string(method)
+ 
+         # Create the Request.
+         req = Request(
+diff --git a/requests/structures.py b/requests/structures.py
+index 3e5f2fa..caac029 100644
+--- a/requests/structures.py
++++ b/requests/structures.py
+@@ -9,14 +9,20 @@ Data structures that power Requests.
+ """
+ 
+ import collections
++try:
++    from collections.abc import MutableMapping, Mapping, Callable
++except ImportError:
++    MutableMapping = collections.MutableMapping
++    Mapping = collections.Mapping
++    Callable = collections.Callable
+ 
+ 
+-class CaseInsensitiveDict(collections.MutableMapping):
++class CaseInsensitiveDict(MutableMapping):
+     """
+     A case-insensitive ``dict``-like object.
+ 
+     Implements all methods and operations of
+-    ``collections.MutableMapping`` as well as dict's ``copy``. Also
++    ``MutableMapping`` as well as dict's ``copy``. Also
+     provides ``lower_items``.
+ 
+     All keys are expected to be strings. The structure remembers the
+@@ -71,7 +77,7 @@ class CaseInsensitiveDict(collections.MutableMapping):
+         )
+ 
+     def __eq__(self, other):
+-        if isinstance(other, collections.Mapping):
++        if isinstance(other, Mapping):
+             other = CaseInsensitiveDict(other)
+         else:
+             return NotImplemented
+diff --git a/requests/utils.py b/requests/utils.py
+index 182348d..5bf3a53 100644
+--- a/requests/utils.py
++++ b/requests/utils.py
+@@ -12,6 +12,10 @@ that are also useful for external consumption.
+ import cgi
+ import codecs
+ import collections
++try:
++    from collections.abc import Mapping
++except ImportError:
++    Mapping = collections.Mapping
+ import io
+ import os
+ import platform
+@@ -160,7 +164,7 @@ def to_key_val_list(value):
+     if isinstance(value, (str, bytes, bool, int)):
+         raise ValueError('cannot encode objects that are not 2-tuples')
+ 
+-    if isinstance(value, collections.Mapping):
++    if isinstance(value, Mapping):
+         value = value.items()
+ 
+     return list(value)

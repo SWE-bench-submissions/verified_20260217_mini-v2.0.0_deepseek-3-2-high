@@ -1,0 +1,70 @@
+diff --git a/sphinx/util/docfields.py b/sphinx/util/docfields.py
+index 3a3367ebe..1bdfcbb26 100644
+--- a/sphinx/util/docfields.py
++++ b/sphinx/util/docfields.py
+@@ -35,6 +35,33 @@ def _is_single_paragraph(node: nodes.field_body) -> bool:
+     return False
+ 
+ 
++
++def _split_type_and_name(fieldarg: str) -> Tuple[str, str]:
++    """Split field argument into type and name, handling parentheses.
++
++    This is used for fields like :param type name: where type can contain
++    spaces inside parentheses (e.g., dict(str, str)).
++    """
++    nesting = 0
++    split_pos = -1
++    for i, ch in enumerate(fieldarg):
++        if ch in "([{":
++            nesting += 1
++        elif ch in ")]}":
++            nesting -= 1
++        elif ch == " " and nesting == 0:
++            split_pos = i
++    if split_pos == -1:
++        # no whitespace outside parentheses, cannot split
++        raise ValueError
++    # split at the last whitespace where nesting == 0
++    # there may be multiple spaces; we strip later
++    type_part = fieldarg[:split_pos].rstrip()
++    name_part = fieldarg[split_pos:].lstrip()
++    if not name_part:
++        raise ValueError
++    return type_part, name_part
++
+ class Field:
+     """A doc field that is never grouped.  It can have an argument or not, the
+     argument can be linked using a specified *rolename*.  Field should be used
+@@ -298,14 +325,13 @@ class DocFieldTransformer:
+             # also support syntax like ``:param type name:``
+             if typedesc.is_typed:
+                 try:
+-                    argtype, argname = fieldarg.split(None, 1)
++                    argtype, argname = _split_type_and_name(fieldarg)
+                 except ValueError:
+                     pass
+                 else:
+                     types.setdefault(typename, {})[argname] = \
+                         [nodes.Text(argtype)]
+                     fieldarg = argname
+-
+             translatable_content = nodes.inline(field_body.rawsource,
+                                                 translatable=True)
+             translatable_content.document = field_body.parent.document
+diff --git a/sphinx/util/typing.py b/sphinx/util/typing.py
+index af6edcae0..a1d200f57 100644
+--- a/sphinx/util/typing.py
++++ b/sphinx/util/typing.py
+@@ -33,9 +33,9 @@ else:
+             ref = _ForwardRef(self.arg)
+             return ref._eval_type(globalns, localns)
+ 
+-if sys.version_info > (3, 10):
++try:
+     from types import Union as types_Union
+-else:
++except ImportError:
+     types_Union = None
+ 
+ if False:

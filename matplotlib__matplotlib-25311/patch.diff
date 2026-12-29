@@ -1,0 +1,82 @@
+diff --git a/lib/matplotlib/legend.py b/lib/matplotlib/legend.py
+index ff6abdb958..06a69e4af9 100644
+--- a/lib/matplotlib/legend.py
++++ b/lib/matplotlib/legend.py
+@@ -1206,8 +1206,47 @@ class Legend(Artist):
+ 
+     def get_draggable(self):
+         """Return ``True`` if the legend is draggable, ``False`` otherwise."""
++        if hasattr(self, '_draggable_pending') and self._draggable_pending is not None:
++            self._restore_draggable()
+         return self._draggable is not None
+ 
++    def __getstate__(self):
++        state = super().__getstate__()
++        # _draggable is not picklable; store its parameters instead.
++        state.pop('_draggable', None)
++        if self._draggable is not None:
++            state['_draggable_state'] = True
++            state['_draggable_use_blit'] = self._draggable._use_blit
++            state['_draggable_update'] = self._draggable._update
++        else:
++            state['_draggable_state'] = False
++        # Remove pending flag if any
++        state.pop('_draggable_pending', None)
++        return state
++
++    def _restore_draggable(self):
++        """Restore draggable state from pending parameters."""
++        if not hasattr(self, '_draggable_pending') or self._draggable_pending is None:
++            return
++        # Ensure canvas is available
++        if self.figure is None or self.figure.canvas is None:
++            return
++        use_blit, update = self._draggable_pending
++        self.set_draggable(True, use_blit=use_blit, update=update)
++        self._draggable_pending = None
++
++    def __setstate__(self, state):
++        draggable_state = state.pop('_draggable_state', False)
++        draggable_use_blit = state.pop('_draggable_use_blit', False)
++        draggable_update = state.pop('_draggable_update', 'loc')
++        self.__dict__.update(state)
++        self._draggable = None
++        if draggable_state:
++            # Store parameters for later restoration when canvas is ready.
++            self._draggable_pending = (draggable_use_blit, draggable_update)
++        else:
++            self._draggable_pending = None
++
+ 
+ # Helper functions to parse legend arguments for both `figure.legend` and
+ # `axes.legend`:
+diff --git a/lib/matplotlib/text.py b/lib/matplotlib/text.py
+index 0f874ba33d..3cc6a7032e 100644
+--- a/lib/matplotlib/text.py
++++ b/lib/matplotlib/text.py
+@@ -2060,5 +2060,25 @@ or callable, default: value of *xycoords*
+             return Bbox.null()
+         return super().get_tightbbox(renderer)
+ 
++    def __getstate__(self):
++        state = super().__getstate__()
++        # _draggable is not picklable; store its parameters instead.
++        state.pop('_draggable', None)
++        if self._draggable is not None:
++            state['_draggable_state'] = True
++            state['_draggable_use_blit'] = self._draggable._use_blit
++        else:
++            state['_draggable_state'] = False
++        return state
++
++    def __setstate__(self, state):
++        draggable_state = state.pop('_draggable_state', False)
++        draggable_use_blit = state.pop('_draggable_use_blit', False)
++        # No super().__setstate__, just update dict
++        self.__dict__.update(state)
++        self._draggable = None
++        if draggable_state:
++            self.draggable(True, use_blit=draggable_use_blit)
++
+ 
+ _docstring.interpd.update(Annotation=Annotation.__init__.__doc__)

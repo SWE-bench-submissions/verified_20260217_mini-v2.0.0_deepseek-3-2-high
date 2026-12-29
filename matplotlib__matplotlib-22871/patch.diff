@@ -1,0 +1,25 @@
+diff --git a/lib/matplotlib/dates.py b/lib/matplotlib/dates.py
+index 4d8ddf3ee5..090aa83d90 100644
+--- a/lib/matplotlib/dates.py
++++ b/lib/matplotlib/dates.py
+@@ -797,7 +797,7 @@ class ConciseDateFormatter(ticker.Formatter):
+         # 3: hours, 4: minutes, 5: seconds, 6: microseconds
+         for level in range(5, -1, -1):
+             if len(np.unique(tickdate[:, level])) > 1:
+-                if level < 2:
++                if level == 0:
+                     show_offset = False
+                 break
+             elif level == 0:
+@@ -806,6 +806,11 @@ class ConciseDateFormatter(ticker.Formatter):
+                 level = 5
+ 
+         # level is the basic level we will label at.
++        # Determine if any tick label already shows the year
++        # (i.e., any tick uses zero_formats[level] which for months includes year)
++        if level == 1:
++            if any(tickdate[nn, 1] == 1 for nn in range(len(tickdate))):
++                show_offset = False
+         # now loop through and decide the actual ticklabels
+         zerovals = [0, 1, 1, 0, 0, 0, 0]
+         labels = [''] * len(tickdate)

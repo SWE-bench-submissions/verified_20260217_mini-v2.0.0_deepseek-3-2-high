@@ -1,0 +1,139 @@
+diff --git a/sympy/assumptions/sathandlers.py b/sympy/assumptions/sathandlers.py
+index 61d62d04c..881a5f9ba 100644
+--- a/sympy/assumptions/sathandlers.py
++++ b/sympy/assumptions/sathandlers.py
+@@ -1,6 +1,7 @@
+ from __future__ import print_function, division
+ 
+-from collections import MutableMapping, defaultdict
++from collections.abc import MutableMapping
++from collections import defaultdict
+ 
+ from sympy.core import (Add, Mul, Pow, Integer, Number, NumberSymbol,)
+ from sympy.core.numbers import ImaginaryUnit
+diff --git a/sympy/core/basic.py b/sympy/core/basic.py
+index 04452ce9a..148aa763c 100644
+--- a/sympy/core/basic.py
++++ b/sympy/core/basic.py
+@@ -1,6 +1,7 @@
+ """Base class for all the objects in SymPy"""
+ from __future__ import print_function, division
+-from collections import Mapping, defaultdict
++from collections.abc import Mapping
++from collections import defaultdict
+ from itertools import chain
+ 
+ from .assumptions import BasicMeta, ManagedProperties
+diff --git a/sympy/holonomic/linearsolver.py b/sympy/holonomic/linearsolver.py
+index f43e98365..0d091c405 100644
+--- a/sympy/holonomic/linearsolver.py
++++ b/sympy/holonomic/linearsolver.py
+@@ -21,8 +21,9 @@ def _sympify(a):
+     def row_join(self, rhs):
+         from sympy.matrices import MutableMatrix
+         # Allows you to build a matrix even if it is null matrix
+-        if not self:
+-            return type(self)(rhs)
++        # A null matrix can always be stacked (see #10770)
++        if self.cols == 0 and self.rows != rhs.rows:
++            return self._new(rhs.rows, 0, []).row_join(rhs)
+ 
+         if self.rows != rhs.rows:
+             raise ShapeError(
+@@ -35,8 +36,9 @@ def row_join(self, rhs):
+     def col_join(self, bott):
+         from sympy.matrices import MutableMatrix
+         # Allows you to build a matrix even if it is null matrix
+-        if not self:
+-            return type(self)(bott)
++        # A null matrix can always be stacked (see #10770)
++        if self.rows == 0 and self.cols != bott.cols:
++            return self._new(0, bott.cols, []).col_join(bott)
+ 
+         if self.cols != bott.cols:
+             raise ShapeError(
+diff --git a/sympy/matrices/matrices.py b/sympy/matrices/matrices.py
+index da1d30716..0aa0c1290 100644
+--- a/sympy/matrices/matrices.py
++++ b/sympy/matrices/matrices.py
+@@ -1,6 +1,10 @@
+ from __future__ import print_function, division
+ 
+ import collections
++try:
++    from collections.abc import Callable
++except ImportError:
++    from collections import Callable
+ from sympy.core.add import Add
+ from sympy.core.basic import Basic, Atom
+ from sympy.core.expr import Expr
+@@ -2032,7 +2036,7 @@ def _handle_creation_inputs(cls, *args, **kwargs):
+                                  "Both dimensions must be positive".format(rows, cols))
+ 
+             # Matrix(2, 2, lambda i, j: i+j)
+-            if len(args) == 3 and isinstance(args[2], collections.Callable):
++            if len(args) == 3 and isinstance(args[2], Callable):
+                 op = args[2]
+                 flat_list = []
+                 for i in range(rows):
+diff --git a/sympy/matrices/sparse.py b/sympy/matrices/sparse.py
+index e6f36cdf3..0bd19069a 100644
+--- a/sympy/matrices/sparse.py
++++ b/sympy/matrices/sparse.py
+@@ -15,6 +15,10 @@
+ from .matrices import MatrixBase, ShapeError, a2idx
+ from .dense import Matrix
+ import collections
++try:
++    from collections.abc import Callable
++except ImportError:
++    from collections import Callable
+ 
+ 
+ class SparseMatrix(MatrixBase):
+@@ -53,7 +57,7 @@ def __new__(cls, *args, **kwargs):
+             self.rows = as_int(args[0])
+             self.cols = as_int(args[1])
+ 
+-            if isinstance(args[2], collections.Callable):
++            if isinstance(args[2], Callable):
+                 op = args[2]
+                 for i in range(self.rows):
+                     for j in range(self.cols):
+@@ -985,8 +989,9 @@ def col_join(self, other):
+         >>> C == A.row_insert(A.rows, Matrix(B))
+         True
+         """
+-        if not self:
+-            return type(self)(other)
++        # A null matrix can always be stacked (see #10770)
++        if self.rows == 0 and self.cols != other.cols:
++            return self._new(0, other.cols, []).col_join(other)
+         A, B = self, other
+         if not A.cols == B.cols:
+             raise ShapeError()
+@@ -1191,8 +1196,9 @@ def row_join(self, other):
+         >>> C == A.col_insert(A.cols, B)
+         True
+         """
+-        if not self:
+-            return type(self)(other)
++        # A null matrix can always be stacked (see #10770)
++        if self.cols == 0 and self.rows != other.rows:
++            return self._new(other.rows, 0, []).row_join(other)
+         A, B = self, other
+         if not A.rows == B.rows:
+             raise ShapeError()
+diff --git a/sympy/plotting/plot.py b/sympy/plotting/plot.py
+index d5abe84da..a04226a14 100644
+--- a/sympy/plotting/plot.py
++++ b/sympy/plotting/plot.py
+@@ -25,7 +25,7 @@
+ from __future__ import print_function, division
+ 
+ import inspect
+-from collections import Callable
++from collections.abc import Callable
+ import warnings
+ import sys
+ 

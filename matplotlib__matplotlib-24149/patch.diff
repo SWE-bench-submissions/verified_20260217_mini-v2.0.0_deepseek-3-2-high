@@ -1,0 +1,83 @@
+diff --git a/lib/matplotlib/axes/_axes.py b/lib/matplotlib/axes/_axes.py
+index fdac0f3560..25b18c4e78 100644
+--- a/lib/matplotlib/axes/_axes.py
++++ b/lib/matplotlib/axes/_axes.py
+@@ -2180,12 +2180,12 @@ class Axes(_AxesBase):
+             # wrap numpy arrays.
+             try:
+                 x0 = cbook._safe_first_finite(x0)
+-            except (TypeError, IndexError, KeyError):
++            except (TypeError, IndexError, KeyError, StopIteration):
+                 pass
+ 
+             try:
+                 x = cbook._safe_first_finite(xconv)
+-            except (TypeError, IndexError, KeyError):
++            except (TypeError, IndexError, KeyError, StopIteration):
+                 x = xconv
+ 
+             delist = False
+@@ -3470,26 +3470,25 @@ class Axes(_AxesBase):
+                     # make sure it is not a scalar
+                     np.iterable(err) and
+                     # and it is not empty
+-                    len(err) > 0 and
+-                    # and the first element is an array sub-class use
+-                    # safe_first_element because getitem is index-first not
+-                    # location first on pandas objects so err[0] almost always
+-                    # fails.
+-                    isinstance(cbook._safe_first_finite(err), np.ndarray)
++                    len(err) > 0
+             ):
+-                # Get the type of the first element
+-                atype = type(cbook._safe_first_finite(err))
+-                # Promote the outer container to match the inner container
+-                if atype is np.ndarray:
+-                    # Converts using np.asarray, because data cannot
+-                    # be directly passed to init of np.ndarray
+-                    return np.asarray(err, dtype=object)
+-                # If atype is not np.ndarray, directly pass data to init.
+-                # This works for types such as unyts and astropy units
+-                return atype(err)
++                try:
++                    first = cbook._safe_first_finite(err)
++                except (TypeError, StopIteration):
++                    # No finite element found, treat as not an array subclass
++                    pass
++                else:
++                    if isinstance(first, np.ndarray):
++                        atype = type(first)
++                        if atype is np.ndarray:
++                            # Converts using np.asarray, because data cannot
++                            # be directly passed to init of np.ndarray
++                            return np.asarray(err, dtype=object)
++                        # If atype is not np.ndarray, directly pass data to init.
++                        # This works for types such as unyts and astropy units
++                        return atype(err)
+             # Otherwise wrap it in an object array
+             return np.asarray(err, dtype=object)
+-
+         if xerr is not None and not isinstance(xerr, np.ndarray):
+             xerr = _upcast_err(xerr)
+         if yerr is not None and not isinstance(yerr, np.ndarray):
+@@ -4356,10 +4355,17 @@ class Axes(_AxesBase):
+             c = (facecolors if facecolors is not None
+                  else "b" if mpl.rcParams['_internal.classic_mode']
+                  else get_next_color_func())
++        # Determine if c is a string or strings
++        first_is_string = False
++        if np.iterable(c) and len(c) > 0:
++            try:
++                first = cbook._safe_first_finite(c)
++            except (TypeError, StopIteration):
++                pass  # not a string
++            else:
++                first_is_string = isinstance(first, str)
+         c_is_string_or_strings = (
+-            isinstance(c, str)
+-            or (np.iterable(c) and len(c) > 0
+-                and isinstance(cbook._safe_first_finite(c), str)))
++            isinstance(c, str) or first_is_string)
+ 
+         def invalid_shape_exception(csize, xsize):
+             return ValueError(

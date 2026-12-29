@@ -1,0 +1,55 @@
+diff --git a/lib/matplotlib/stackplot.py b/lib/matplotlib/stackplot.py
+index c580043eeb..f1fe0e4bc7 100644
+--- a/lib/matplotlib/stackplot.py
++++ b/lib/matplotlib/stackplot.py
+@@ -7,6 +7,7 @@ https://stackoverflow.com/q/2225995/
+ """
+ 
+ import numpy as np
++import itertools
+ 
+ from matplotlib import _api
+ 
+@@ -70,7 +71,23 @@ def stackplot(axes, x, *args,
+ 
+     labels = iter(labels)
+     if colors is not None:
+-        axes.set_prop_cycle(color=colors)
++        # Convert colors to a list, handling comma-separated strings and
++        # single-character color sequences (like 'rgb').
++        if isinstance(colors, str):
++            # Based on rcsetup._listify_validator with allow_stringlist=True
++            if ',' in colors:
++                # split by commas, strip whitespace
++                colors = [c.strip() for c in colors.split(',') if c.strip()]
++            else:
++                # treat each non-whitespace character as a color
++                colors = [c for c in colors if not c.isspace()]
++        # Create a color cycle independent of axes property cycler
++        color_cycle = itertools.cycle(colors)
++        def get_next_color():
++            return next(color_cycle)
++    else:
++        def get_next_color():
++            return axes._get_lines.get_next_color()
+ 
+     # Assume data passed has not been 'stacked', so stack it here.
+     # We'll need a float buffer for the upcoming calculations.
+@@ -108,7 +125,7 @@ def stackplot(axes, x, *args,
+         stack += first_line
+ 
+     # Color between x = 0 and the first array.
+-    color = axes._get_lines.get_next_color()
++    color = get_next_color()
+     coll = axes.fill_between(x, first_line, stack[0, :],
+                              facecolor=color, label=next(labels, None),
+                              **kwargs)
+@@ -117,7 +134,7 @@ def stackplot(axes, x, *args,
+ 
+     # Color between array i-1 and array i
+     for i in range(len(y) - 1):
+-        color = axes._get_lines.get_next_color()
++        color = get_next_color()
+         r.append(axes.fill_between(x, stack[i, :], stack[i + 1, :],
+                                    facecolor=color, label=next(labels, None),
+                                    **kwargs))

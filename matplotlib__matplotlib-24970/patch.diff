@@ -1,0 +1,21 @@
+diff --git a/lib/matplotlib/colors.py b/lib/matplotlib/colors.py
+index 2d3072da04..feb89f29e8 100644
+--- a/lib/matplotlib/colors.py
++++ b/lib/matplotlib/colors.py
+@@ -726,6 +726,16 @@ class Colormap:
+                 np.clip(xa, -1, self.N, out=xa)
+                 xa = xa.astype(int)
+         # Set the over-range indices before the under-range;
++        # Ensure xa can hold indices up to self.N + 2
++        if xa.dtype.kind in ("i", "u"):
++            max_index = self.N + 2
++            info = np.iinfo(xa.dtype)
++            if max_index > info.max:
++                # Convert to signed 64-bit integer
++                xa = xa.astype(np.int64)
++            elif xa.dtype == np.uint64:
++                # numpy.take does not support uint64 indices
++                xa = xa.astype(np.int64)
+         # otherwise the under-range values get converted to over-range.
+         xa[xa > self.N - 1] = self._i_over
+         xa[xa < 0] = self._i_under

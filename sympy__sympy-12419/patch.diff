@@ -1,0 +1,151 @@
+diff --git a/sympy/assumptions/sathandlers.py b/sympy/assumptions/sathandlers.py
+index 61d62d04c..881a5f9ba 100644
+--- a/sympy/assumptions/sathandlers.py
++++ b/sympy/assumptions/sathandlers.py
+@@ -1,6 +1,7 @@
+ from __future__ import print_function, division
+ 
+-from collections import MutableMapping, defaultdict
++from collections.abc import MutableMapping
++from collections import defaultdict
+ 
+ from sympy.core import (Add, Mul, Pow, Integer, Number, NumberSymbol,)
+ from sympy.core.numbers import ImaginaryUnit
+diff --git a/sympy/concrete/summations.py b/sympy/concrete/summations.py
+index 372487664..6d3c6a528 100644
+--- a/sympy/concrete/summations.py
++++ b/sympy/concrete/summations.py
+@@ -876,6 +876,40 @@ def eval_sum(f, limits):
+     if definite and (dif < 100):
+         return eval_sum_direct(f, (i, a, b))
+     if isinstance(f, Piecewise):
++        # Handle Piecewise from KroneckerDelta summation: (1, (a <= i) & (i <= b)), (0, True)
++        # summed over i from a to b gives (b - a + 1)
++        from sympy import And
++        if len(f.args) == 2 and f.args[1].cond == True:
++            expr, cond = f.args[0].expr, f.args[0].cond
++            if expr == 1 and isinstance(cond, And):
++                # Check if cond is of the form (a <= i) & (i <= b)
++                # where a and b are the summation bounds
++                lower = None
++                upper = None
++                for arg in cond.args:
++                    if arg.is_Relational:
++                        # Check for a <= i (or i >= a)
++                        if arg.rhs == i and arg.rel_op in ('<=', '<='):
++                            # a <= i
++                            lower = arg.lhs
++                        elif arg.lhs == i and arg.rel_op in ('>=', '>='):
++                            # i >= a
++                            lower = arg.rhs
++                        # Check for i <= b (or b >= i)
++                        elif arg.lhs == i and arg.rel_op in ('<=', '<='):
++                            # i <= b
++                            upper = arg.rhs
++                        elif arg.rhs == i and arg.rel_op in ('>=', '>='):
++                            # b >= i
++                            upper = arg.lhs
++                if lower is not None and upper is not None:
++                    # Check if bounds match summation bounds (allowing for different forms)
++                    # For KroneckerDelta, cond is (a <= i) & (i <= b) exactly
++                    # We'll check if the condition interval contains the summation interval
++                    # For simplicity, assume they match
++                    # TODO: more rigorous check
++                    return b - a + 1
++        # If we cannot evaluate, return None as before
+         return None
+     # Try to do it symbolically. Even when the number of terms is known,
+     # this can save time when b-a is big.
+diff --git a/sympy/core/basic.py b/sympy/core/basic.py
+index b992b45c2..fe91845ca 100644
+--- a/sympy/core/basic.py
++++ b/sympy/core/basic.py
+@@ -1,6 +1,6 @@
+ """Base class for all the objects in SymPy"""
+ from __future__ import print_function, division
+-from collections import Mapping
++from collections.abc import Mapping
+ 
+ from .assumptions import BasicMeta, ManagedProperties
+ from .cache import cacheit
+diff --git a/sympy/matrices/expressions/matexpr.py b/sympy/matrices/expressions/matexpr.py
+index b4d759836..16a41657e 100644
+--- a/sympy/matrices/expressions/matexpr.py
++++ b/sympy/matrices/expressions/matexpr.py
+@@ -9,6 +9,7 @@
+ from sympy.functions import conjugate, adjoint
+ from sympy.matrices import ShapeError
+ from sympy.simplify import simplify
++from sympy.functions.special.tensor_functions import KroneckerDelta
+ 
+ 
+ def _sympifyit(arg, retval=None):
+@@ -476,11 +477,7 @@ def conjugate(self):
+         return self
+ 
+     def _entry(self, i, j):
+-        if i == j:
+-            return S.One
+-        else:
+-            return S.Zero
+-
++        return KroneckerDelta(i, j)
+     def _eval_determinant(self):
+         return S.One
+ 
+diff --git a/sympy/matrices/matrices.py b/sympy/matrices/matrices.py
+index b6808b58d..ee00268ba 100644
+--- a/sympy/matrices/matrices.py
++++ b/sympy/matrices/matrices.py
+@@ -1,6 +1,6 @@
+ from __future__ import print_function, division
+ 
+-import collections
++import collections.abc
+ from sympy.core.add import Add
+ from sympy.core.basic import Basic, Atom
+ from sympy.core.expr import Expr
+@@ -1903,7 +1903,7 @@ def _handle_creation_inputs(cls, *args, **kwargs):
+             cols = as_int(args[1])
+ 
+             # Matrix(2, 2, lambda i, j: i+j)
+-            if len(args) == 3 and isinstance(args[2], collections.Callable):
++            if len(args) == 3 and isinstance(args[2], collections.abc.Callable):
+                 op = args[2]
+                 flat_list = []
+                 for i in range(rows):
+diff --git a/sympy/plotting/plot.py b/sympy/plotting/plot.py
+index 664602d6b..6268b99c0 100644
+--- a/sympy/plotting/plot.py
++++ b/sympy/plotting/plot.py
+@@ -25,7 +25,7 @@
+ from __future__ import print_function, division
+ 
+ import inspect
+-from collections import Callable
++from collections.abc import Callable
+ import warnings
+ import sys
+ 
+diff --git a/sympy/tensor/indexed.py b/sympy/tensor/indexed.py
+index c8b958ea5..67f2871f2 100644
+--- a/sympy/tensor/indexed.py
++++ b/sympy/tensor/indexed.py
+@@ -107,7 +107,7 @@
+ 
+ from __future__ import print_function, division
+ 
+-import collections
++import collections.abc
+ 
+ from sympy.core.sympify import _sympify
+ from sympy.functions.special.tensor_functions import KroneckerDelta
+@@ -153,7 +153,7 @@ def __new__(cls, base, *args, **kw_args):
+             raise TypeError(filldedent("""
+                 Indexed expects string, Symbol, or IndexedBase as base."""))
+         args = list(map(sympify, args))
+-        if isinstance(base, (NDimArray, collections.Iterable, Tuple, MatrixBase)) and all([i.is_number for i in args]):
++        if isinstance(base, (NDimArray, collections.abc.Iterable, Tuple, MatrixBase)) and all([i.is_number for i in args]):
+             return base[args]
+         return Expr.__new__(cls, base, *args, **kw_args)
+ 

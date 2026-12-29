@@ -1,0 +1,86 @@
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+index 9735ce10c8..2eb98d69b8 100644
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -550,6 +550,14 @@ class Query(BaseExpression):
+         Perform a COUNT() query using the current filter constraints.
+         """
+         obj = self.clone()
++        # Strip annotations that are not referenced in filters or other annotations.
++        # This optimization speeds up count() queries with complex annotations
++        # that aren't actually used in the count operation.
++        if obj.annotations:
++            referenced = obj._find_referenced_annotations()
++            # Mask out annotations that are not referenced
++            obj.set_annotation_mask(referenced)
++        
+         obj.add_annotation(Count("*"), alias="__count", is_summary=True)
+         return obj.get_aggregation(using, ["__count"])["__count"]
+ 
+@@ -2074,6 +2082,66 @@ class Query(BaseExpression):
+         """
+         return not self.is_sliced
+ 
++    def _find_referenced_annotations(self):
++        """
++        Find all annotation aliases that are referenced in this query.
++        
++        Returns a set of annotation aliases that are referenced in:
++        - WHERE clause
++        - GROUP BY clause
++        - ORDER BY clause
++        - Other annotations (transitively)
++        """
++        referenced = set()
++        
++        def find_refs_in_expression(expr, found=None):
++            """Find all Ref objects in an expression tree."""
++            if found is None:
++                found = set()
++            
++            if isinstance(expr, Ref):
++                found.add(expr.refs)
++            
++            if hasattr(expr, 'get_source_expressions'):
++                for child in expr.get_source_expressions():
++                    if child:
++                        find_refs_in_expression(child, found)
++            
++            return found
++        
++        # Check WHERE clause
++        if self.where:
++            refs = find_refs_in_expression(self.where)
++            referenced.update(refs)
++        
++        # Check GROUP BY clause
++        if isinstance(self.group_by, tuple):
++            for expr in self.group_by:
++                refs = find_refs_in_expression(expr)
++                referenced.update(refs)
++        
++        # Check ORDER BY clause
++        for expr in self.order_by:
++            refs = find_refs_in_expression(expr)
++            referenced.update(refs)
++        
++        # Find transitive dependencies
++        # If annotation A is referenced, and annotation A references annotation B,
++        # then annotation B is also referenced
++        changed = True
++        while changed:
++            changed = False
++            # Check all annotations that are already referenced
++            for alias in list(referenced):
++                if alias in self.annotations:
++                    annotation = self.annotations[alias]
++                    refs = find_refs_in_expression(annotation)
++                    for ref in refs:
++                        if ref not in referenced:
++                            referenced.add(ref)
++                            changed = True
++        
++        return referenced
+     def clear_select_clause(self):
+         """Remove all fields from SELECT clause."""
+         self.select = ()

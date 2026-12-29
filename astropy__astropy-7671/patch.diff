@@ -1,0 +1,59 @@
+diff --git a/astropy/utils/introspection.py b/astropy/utils/introspection.py
+index 3e784f9fc..d31c4b0b4 100644
+--- a/astropy/utils/introspection.py
++++ b/astropy/utils/introspection.py
+@@ -6,6 +6,7 @@
+ import inspect
+ import types
+ import importlib
++import re
+ from distutils.version import LooseVersion
+ 
+ 
+@@ -88,6 +89,7 @@ def resolve_name(name, *additional_parts):
+     return ret
+ 
+ 
++
+ def minversion(module, version, inclusive=True, version_path='__version__'):
+     """
+     Returns `True` if the specified Python module satisfies a minimum version
+@@ -139,11 +141,35 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
+     else:
+         have_version = resolve_name(module.__name__, version_path)
+ 
++    # Try to use packaging.version for robust version comparison
++    # (handles dev, rc, post, etc. suffixes correctly)
++    try:
++        from packaging.version import parse, InvalidVersion
++        have_ver = parse(have_version)
++        need_ver = parse(version)
++    except (ImportError, InvalidVersion):
++        # Fall back to LooseVersion with workaround for comparison bugs
++        from distutils.version import LooseVersion
++        import re
++        # LooseVersion raises a TypeError when strings like dev, rc1 are part
++        # of the version number. Match the dotted numbers only. Regex taken
++        # from PEP440, https://www.python.org/dev/peps/pep-0440/, Appendix B
++        expr = r'^([1-9]\d*!)?(0|[1-9]\d*)(\.(0|[1-9]\d*))*'
++        def _strip_version(v):
++            m = re.match(expr, v)
++            if m:
++                return m.group(0)
++            return v
++        # Strip non-numeric suffix from both versions for safe comparison
++        have_version_stripped = _strip_version(have_version)
++        version_stripped = _strip_version(version)
++        have_ver = LooseVersion(have_version_stripped)
++        need_ver = LooseVersion(version_stripped)
++
+     if inclusive:
+-        return LooseVersion(have_version) >= LooseVersion(version)
++        return have_ver >= need_ver
+     else:
+-        return LooseVersion(have_version) > LooseVersion(version)
+-
++        return have_ver > need_ver
+ 
+ def find_current_module(depth=1, finddiff=False):
+     """

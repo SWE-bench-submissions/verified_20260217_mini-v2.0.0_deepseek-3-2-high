@@ -1,0 +1,54 @@
+diff --git a/xarray/core/common.py b/xarray/core/common.py
+index 3c328f42..facc7a8e 100644
+--- a/xarray/core/common.py
++++ b/xarray/core/common.py
+@@ -2023,14 +2023,13 @@ def get_chunksizes(
+ 
+     chunks: dict[Any, tuple[int, ...]] = {}
+     for v in variables:
+-        if hasattr(v.data, "chunks"):
+-            for dim, c in v.chunksizes.items():
+-                if dim in chunks and c != chunks[dim]:
+-                    raise ValueError(
+-                        f"Object has inconsistent chunks along dimension {dim}. "
+-                        "This can be fixed by calling unify_chunks()."
+-                    )
+-                chunks[dim] = c
++        for dim, c in v.chunksizes.items():
++            if dim in chunks and c != chunks[dim]:
++                raise ValueError(
++                    f"Object has inconsistent chunks along dimension {dim}. "
++                    "This can be fixed by calling unify_chunks()."
++                )
++            chunks[dim] = c
+     return Frozen(chunks)
+ 
+ 
+diff --git a/xarray/core/variable.py b/xarray/core/variable.py
+index 2d115ff0..5ba0ccb0 100644
+--- a/xarray/core/variable.py
++++ b/xarray/core/variable.py
+@@ -1015,7 +1015,22 @@ class Variable(AbstractArray, NdimSizeLenMixin, VariableArithmetic):
+         xarray.unify_chunks
+         """
+         if hasattr(self._data, "chunks"):
+-            return Frozen({dim: c for dim, c in zip(self.dims, self.data.chunks)})
++            return Frozen({dim: c for dim, c in zip(self.dims, self._data.chunks)})
++        elif self.encoding.get("chunks") is not None:
++            # storage chunk sizes from encoding
++            enc_chunks = self.encoding["chunks"]
++            chunks_per_dim = []
++            for dim_size, chunk_size in zip(self.shape, enc_chunks):
++                if chunk_size is None:
++                    chunks_per_dim.append((dim_size,))
++                else:
++                    n = (dim_size + chunk_size - 1) // chunk_size
++                    if n == 1:
++                        chunks_per_dim.append((dim_size,))
++                    else:
++                        last = dim_size - chunk_size * (n - 1)
++                        chunks_per_dim.append((chunk_size,) * (n - 1) + (last,))
++            return Frozen({dim: c for dim, c in zip(self.dims, chunks_per_dim)})
+         else:
+             return {}
+ 

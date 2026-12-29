@@ -1,0 +1,60 @@
+diff --git a/sympy/parsing/sympy_parser.py b/sympy/parsing/sympy_parser.py
+index 52711d1324..ec9b7a8b9a 100644
+--- a/sympy/parsing/sympy_parser.py
++++ b/sympy/parsing/sympy_parser.py
+@@ -1117,8 +1117,19 @@ class EvaluateFalseTransformer(ast.NodeTransformer):
+         'cos', 'cot', 'csc', 'sec', 'sin', 'tan',
+         'cosh', 'coth', 'csch', 'sech', 'sinh', 'tanh',
+         'exp', 'ln', 'log', 'sqrt', 'cbrt',
++        'Eq', 'Ne',
+     )
+ 
++    compare_operators = {
++        ast.Lt: 'Lt',
++        ast.Gt: 'Gt',
++        ast.LtE: 'Le',
++        ast.GtE: 'Ge',
++        ast.Eq: 'Eq',
++        ast.NotEq: 'Ne',
++    }
++
++
+     def flatten(self, args, func):
+         result = []
+         for arg in args:
+@@ -1186,6 +1197,35 @@ def visit_BinOp(self, node):
+             return new_node
+         return node
+ 
++
++    def visit_Compare(self, node):
++        left = self.visit(node.left)
++        comparators = [self.visit(comp) for comp in node.comparators]
++        ops = node.ops
++        rels = []
++        for i, op in enumerate(ops):
++            left_arg = left if i == 0 else comparators[i-1]
++            right_arg = comparators[i]
++            sympy_class = self.compare_operators[op.__class__]
++            rel = ast.Call(
++                func=ast.Name(id=sympy_class, ctx=ast.Load()),
++                args=[left_arg, right_arg],
++                keywords=[ast.keyword(arg='evaluate', value=ast.NameConstant(value=False, ctx=ast.Load()))],
++                starargs=None,
++                kwargs=None
++            )
++            rels.append(rel)
++        if len(rels) == 1:
++            return rels[0]
++        else:
++            return ast.Call(
++                func=ast.Name(id='And', ctx=ast.Load()),
++                args=rels,
++                keywords=[ast.keyword(arg='evaluate', value=ast.NameConstant(value=False, ctx=ast.Load()))],
++                starargs=None,
++                kwargs=None
++            )
++
+     def visit_Call(self, node):
+         new_node = self.generic_visit(node)
+         if isinstance(node.func, ast.Name) and node.func.id in self.functions:

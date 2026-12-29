@@ -1,0 +1,61 @@
+diff --git a/sphinx/pycode/ast.py b/sphinx/pycode/ast.py
+index 9bafff11c..6b50a0e34 100644
+--- a/sphinx/pycode/ast.py
++++ b/sphinx/pycode/ast.py
+@@ -69,6 +69,8 @@ def unparse(node: Optional[ast.AST]) -> Optional[str]:
+ 
+ # a greatly cut-down version of `ast._Unparser`
+ class _UnparseVisitor(ast.NodeVisitor):
++    def __init__(self):
++        self.in_subscript = False
+ 
+     def _visit_op(self, node: ast.AST) -> str:
+         return OPERATORS[node.__class__]
+@@ -166,17 +168,30 @@ class _UnparseVisitor(ast.NodeVisitor):
+         return "{" + ", ".join(self.visit(e) for e in node.elts) + "}"
+ 
+     def visit_Subscript(self, node: ast.Subscript) -> str:
+-        return "%s[%s]" % (self.visit(node.value), self.visit(node.slice))
+-
++        old_flag = self.in_subscript
++        self.in_subscript = True
++        try:
++            return "%s[%s]" % (self.visit(node.value), self.visit(node.slice))
++        finally:
++            self.in_subscript = old_flag
+     def visit_UnaryOp(self, node: ast.UnaryOp) -> str:
+         return "%s %s" % (self.visit(node.op), self.visit(node.operand))
+ 
+     def visit_Tuple(self, node: ast.Tuple) -> str:
+         if node.elts:
+-            return ", ".join(self.visit(e) for e in node.elts)
++            if self.in_subscript:
++                # Inside subscript, omit parentheses
++                if len(node.elts) == 1:
++                    return self.visit(node.elts[0]) + ","
++                else:
++                    return ", ".join(self.visit(e) for e in node.elts)
++            else:
++                if len(node.elts) == 1:
++                    return "(" + self.visit(node.elts[0]) + ",)"
++                else:
++                    return "(" + ", ".join(self.visit(e) for e in node.elts) + ")"
+         else:
+             return "()"
+-
+     if sys.version_info >= (3, 6):
+         def visit_Constant(self, node: ast.Constant) -> str:
+             if node.value is Ellipsis:
+diff --git a/tests/test_pycode_ast.py b/tests/test_pycode_ast.py
+index 9b12d24d5..32a784b74 100644
+--- a/tests/test_pycode_ast.py
++++ b/tests/test_pycode_ast.py
+@@ -53,7 +53,7 @@ from sphinx.pycode import ast
+     ("+ a", "+ a"),                             # UAdd
+     ("- 1", "- 1"),                             # UnaryOp
+     ("- a", "- a"),                             # USub
+-    ("(1, 2, 3)", "1, 2, 3"),                   # Tuple
++    ("(1, 2, 3)", "(1, 2, 3)"),                   # Tuple
+     ("()", "()"),                               # Tuple (empty)
+ ])
+ def test_unparse(source, expected):

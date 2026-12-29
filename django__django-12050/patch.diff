@@ -1,0 +1,18 @@
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+index ea51912e8b..af645da200 100644
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -1073,7 +1073,12 @@ class Query(BaseExpression):
+                         ))
+                 else:
+                     resolved_values.append(sub_value)
+-            value = tuple(resolved_values)
++            try:
++                value = type(value)(resolved_values)
++            except TypeError:
++                # Could be a namedtuple or other subclass that cannot be
++                # instantiated from an iterable. Fall back to tuple.
++                value = tuple(resolved_values) if isinstance(value, tuple) else list(resolved_values)
+         return value
+ 
+     def solve_lookup_type(self, lookup):

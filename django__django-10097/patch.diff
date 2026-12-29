@@ -1,0 +1,49 @@
+diff --git a/django/core/validators.py b/django/core/validators.py
+index 92394a7eae..93c90cc7a2 100644
+--- a/django/core/validators.py
++++ b/django/core/validators.py
+@@ -102,6 +102,28 @@ class URLValidator(RegexValidator):
+     message = _('Enter a valid URL.')
+     schemes = ['http', 'https', 'ftp', 'ftps']
+ 
++    def _validate_userinfo(self, netloc):
++        """
++        Validate the userinfo part of netloc according to RFC 1738.
++        Raises ValidationError if invalid characters are present.
++        """
++        if '@' not in netloc:
++            return
++        userinfo, hostport = netloc.split('@', 1)
++        # hostport must not contain '@' (should already be split)
++        if '@' in hostport:
++            raise ValidationError(self.message, code=self.code)
++        # Count raw colons in userinfo (delimiter allowed)
++        if userinfo.count(':') > 1:
++            raise ValidationError(self.message, code=self.code)
++        if ':' in userinfo:
++            user, password = userinfo.split(':', 1)
++        else:
++            user, password = userinfo, ''
++        # Check each component for prohibited raw characters
++        for component in (user, password):
++            if any(c in component for c in (':', '@', '/')):
++                raise ValidationError(self.message, code=self.code)
+     def __init__(self, schemes=None, **kwargs):
+         super().__init__(**kwargs)
+         if schemes is not None:
+@@ -121,6 +143,7 @@ class URLValidator(RegexValidator):
+             if value:
+                 try:
+                     scheme, netloc, path, query, fragment = urlsplit(value)
++                    self._validate_userinfo(netloc)
+                 except ValueError:  # for example, "Invalid IPv6 URL"
+                     raise ValidationError(self.message, code=self.code)
+                 try:
+@@ -132,6 +155,7 @@ class URLValidator(RegexValidator):
+             else:
+                 raise
+         else:
++            self._validate_userinfo(urlsplit(value).netloc)
+             # Now verify IPv6 in the netloc part
+             host_match = re.search(r'^\[(.+)\](?::\d{2,5})?$', urlsplit(value).netloc)
+             if host_match:

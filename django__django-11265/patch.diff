@@ -1,0 +1,61 @@
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -1666,6 +1666,20 @@ class Query(BaseExpression):
+             filter_expr = (filter_lhs, OuterRef(filter_rhs.name))
+         # Generate the inner query.
+         query = Query(self.model)
++        # Copy filtered relations and annotations from the outer query.
++        query._filtered_relations = self._filtered_relations.copy()
++        query.annotations = self.annotations.copy()
++        if self.annotation_select_mask is None:
++            query.annotation_select_mask = None
++        else:
++            query.annotation_select_mask = self.annotation_select_mask.copy()
++        query.extra = self.extra.copy()
++        if self.extra_select_mask is None:
++            query.extra_select_mask = None
++        else:
++            query.extra_select_mask = self.extra_select_mask.copy()
++        query._annotation_select_cache = None
++        query._extra_select_cache = None
+         query.add_filter(filter_expr)
+         query.clear_ordering(True)
+         # Try to have as simple as possible subquery -> trim leading joins from
+@@ -2124,6 +2138,10 @@ class Query(BaseExpression):
+                 break
+             if self.alias_map[lookup_tables[trimmed_paths + 1]].join_type == LOUTER:
+                 contains_louter = True
++            # Check if the join has a filtered relation
++            join_alias = lookup_tables[trimmed_paths + 1]
++            if self.alias_map[join_alias].filtered_relation:
++                break
+             alias = lookup_tables[trimmed_paths]
+             self.unref_alias(alias)
+         # The path.join_field is a Rel, lets get the other side's field
+@@ -2139,10 +2157,14 @@ class Query(BaseExpression):
+         trimmed_prefix.append(
+             join_field.foreign_related_fields[0].name)
+         trimmed_prefix = LOOKUP_SEP.join(trimmed_prefix)
+-        # Lets still see if we can trim the first join from the inner query
+-        # (that is, self). We can't do this for LEFT JOINs because we would
+-        # miss those rows that have nothing on the outer side.
+-        if self.alias_map[lookup_tables[trimmed_paths + 1]].join_type != LOUTER:
++        # Determine if we can trim the first join from the inner query
++        join_alias = lookup_tables[trimmed_paths + 1]
++        join = self.alias_map.get(join_alias)
++        if join and join.filtered_relation:
++            # Keep the join and select from the base table
++            select_fields = [r[1] for r in join_field.related_fields]
++            select_alias = lookup_tables[trimmed_paths]
++        elif self.alias_map[lookup_tables[trimmed_paths + 1]].join_type != LOUTER:
+             select_fields = [r[0] for r in join_field.related_fields]
+             select_alias = lookup_tables[trimmed_paths + 1]
+             self.unref_alias(lookup_tables[trimmed_paths])
+@@ -2164,7 +2186,6 @@ class Query(BaseExpression):
+                 break
+         self.set_select([f.get_col(select_alias) for f in select_fields])
+         return trimmed_prefix, contains_louter
+-
+     def is_nullable(self, field):
+         """
+         Check if the given field should be treated as nullable.

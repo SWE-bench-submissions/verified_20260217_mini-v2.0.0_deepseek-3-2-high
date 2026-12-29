@@ -1,0 +1,105 @@
+diff --git a/sphinx/directives/other.py b/sphinx/directives/other.py
+index 19f7c0a8d..9677867a6 100644
+--- a/sphinx/directives/other.py
++++ b/sphinx/directives/other.py
+@@ -376,9 +376,56 @@ class Include(BaseInclude, SphinxDirective):
+         rel_filename, filename = self.env.relfn2path(self.arguments[0])
+         self.arguments[0] = filename
+         self.env.note_included(filename)
+-        return super().run()
+-
+-
++        docname = self.env.path2doc(filename)
++        # If docname is not a document, fallback
++        if docname is None:
++            return super().run()
++        # Determine if we can handle options (complex options)
++        complex_options = {"literal", "code", "parser", "start-line", "end-line",
++                           "start-after", "end-before", "number-lines", "tab-width", "encoding"}
++        if any(opt in self.options for opt in complex_options):
++            return super().run()
++        # Try to get cached source
++        cached = self.env._source_cache.get(docname) if hasattr(self.env, '_source_cache') else None
++        if cached is None:
++            # Read file and emit source-read event
++            encoding = self.options.get('encoding', self.state.document.settings.input_encoding)
++            e_handler = self.state.document.settings.input_encoding_error_handler
++            import docutils.io
++            try:
++                include_file = docutils.io.FileInput(source_path=filename,
++                                                     encoding=encoding,
++                                                     error_handler=e_handler)
++                rawtext = include_file.read()
++            except Exception:
++                return super().run()
++            arg = [rawtext]
++            self.env.events.emit('source-read', docname, arg)
++            rawtext = arg[0]
++            # store in cache
++            if hasattr(self.env, '_source_cache'):
++                self.env._source_cache[docname] = rawtext
++        else:
++            rawtext = cached
++        # Map filename to rawtext for patched FileInput
++        cache_map = {filename: rawtext}
++        import docutils.io
++        original_fileinput = docutils.io.FileInput
++        class PatchedFileInput(original_fileinput):
++            def read(self):
++                if self.source_path in cache_map:
++                    return cache_map[self.source_path]
++                return super().read()
++            def readlines(self):
++                if self.source_path in cache_map:
++                    import re
++                    return re.split(r'(?<=\\n)', cache_map[self.source_path])
++                return super().readlines()
++        docutils.io.FileInput = PatchedFileInput
++        try:
++            return super().run()
++        finally:
++            docutils.io.FileInput = original_fileinput
+ def setup(app: Sphinx) -> dict[str, Any]:
+     directives.register_directive('toctree', TocTree)
+     directives.register_directive('sectionauthor', Author)
+diff --git a/sphinx/environment/__init__.py b/sphinx/environment/__init__.py
+index cf698ea6d..a3a74a668 100644
+--- a/sphinx/environment/__init__.py
++++ b/sphinx/environment/__init__.py
+@@ -188,6 +188,8 @@ class BuildEnvironment:
+ 
+         # docname -> doctree
+         self._write_doc_doctree_cache: dict[str, nodes.document] = {}
++        # docname -> source text after source-read event
++        self._source_cache: dict[str, str] = {}
+ 
+         # File metadata
+         # docname -> dict of metadata items
+@@ -366,6 +368,7 @@ class BuildEnvironment:
+             self.all_docs.pop(docname, None)
+             self.included.pop(docname, None)
+             self.reread_always.discard(docname)
++            self._source_cache.pop(docname, None)
+ 
+         for domain in self.domains.values():
+             domain.clear_doc(docname)
+@@ -381,6 +384,7 @@ class BuildEnvironment:
+         for docname in docnames:
+             self.all_docs[docname] = other.all_docs[docname]
+             self.included[docname] = other.included[docname]
++            self._source_cache[docname] = other._source_cache.get(docname)
+             if docname in other.reread_always:
+                 self.reread_always.add(docname)
+ 
+diff --git a/sphinx/io.py b/sphinx/io.py
+index 4874fdf39..8ff7c2d8e 100644
+--- a/sphinx/io.py
++++ b/sphinx/io.py
+@@ -112,6 +112,7 @@ class SphinxStandaloneReader(SphinxBaseReader):
+         # emit "source-read" event
+         arg = [content]
+         env.events.emit('source-read', env.docname, arg)
++        env._source_cache[env.docname] = arg[0]
+         return arg[0]
+ 
+ 

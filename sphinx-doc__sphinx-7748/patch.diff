@@ -1,0 +1,79 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+index f8e4be999..1350ce8a6 100644
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -1049,23 +1049,42 @@ class DocstringSignatureMixin:
+             # no lines in docstring, no match
+             if not doclines:
+                 continue
+-            # match first line of docstring against signature RE
+-            match = py_ext_sig_re.match(doclines[0])
+-            if not match:
++            # Collect consecutive signature lines at start
++            sig_lines = []
++            j = 0
++            while j < len(doclines):
++                line = doclines[j]
++                match = py_ext_sig_re.match(line)
++                if not match:
++                    break
++                exmod, path, base, args, retann = match.groups()
++                # the base name must match ours
++                valid_names = [self.objpath[-1]]  # type: ignore
++                if isinstance(self, ClassDocumenter):
++                    valid_names.append('__init__')
++                    if hasattr(self.object, '__mro__'):
++                        valid_names.extend(cls.__name__ for cls in self.object.__mro__)
++                if base not in valid_names:
++                    break
++                sig_lines.append(line)  # store the whole line
++                j += 1
++            
++            if not sig_lines:
+                 continue
+-            exmod, path, base, args, retann = match.groups()
+-            # the base name must match ours
+-            valid_names = [self.objpath[-1]]  # type: ignore
+-            if isinstance(self, ClassDocumenter):
+-                valid_names.append('__init__')
+-                if hasattr(self.object, '__mro__'):
+-                    valid_names.extend(cls.__name__ for cls in self.object.__mro__)
+-            if base not in valid_names:
+-                continue
+-            # re-prepare docstring to ignore more leading indentation
++            
++            # Store overload lines if we have more than one signature
++            if len(sig_lines) > 1:
++                self._docstring_overload_lines = sig_lines[1:]  # exclude first
++            else:
++                self._docstring_overload_lines = []
++            
++            # re-prepare docstring to ignore the stripped signature lines
+             tab_width = self.directive.state.document.settings.tab_width  # type: ignore
+-            self._new_docstrings[i] = prepare_docstring('\n'.join(doclines[1:]),
++            self._new_docstrings[i] = prepare_docstring('\n'.join(doclines[j:]),
+                                                         tabsize=tab_width)
++            # Parse first signature to return args and retann
++            match = py_ext_sig_re.match(sig_lines[0])
++            exmod, path, base, args, retann = match.groups()
+             result = args, retann
+             # don't look any further
+             break
+@@ -1088,9 +1107,14 @@ class DocstringSignatureMixin:
+             result = self._find_signature()
+             if result is not None:
+                 self.args, self.retann = result
+-        return super().format_signature(**kwargs)  # type: ignore
+-
+-
++        sig = super().format_signature(**kwargs)  # type: ignore
++        # Append overload signatures from docstring if any
++        overloads = getattr(self, '_docstring_overload_lines', [])
++        if overloads:
++            sigs = [sig]
++            sigs.extend(overloads)
++            return "\n".join(sigs)
++        return sig
+ class DocstringStripSignatureMixin(DocstringSignatureMixin):
+     """
+     Mixin for AttributeDocumenter to provide the

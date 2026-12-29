@@ -1,0 +1,24 @@
+diff --git a/sympy/printing/pycode.py b/sympy/printing/pycode.py
+index b669a2c783..d52a7e2cae 100644
+--- a/sympy/printing/pycode.py
++++ b/sympy/printing/pycode.py
+@@ -436,6 +436,19 @@ def _print_Not(self, expr):
+         PREC = precedence(expr)
+         return self._operators['not'] + self.parenthesize(expr.args[0], PREC)
+ 
++    def parenthesize(self, item, level, strict=False):
++        from sympy.core.mod import Mod
++        # In Python, % has same precedence as * and /, and they are left-associative
++        # So when Mod is multiplied by something or used with exponentiation,
++        # we need parentheses
++        if isinstance(item, Mod):
++            # Parenthesize Mod when level is <= precedence of Pow (60)
++            # This covers Add (40), Mul (50), and Pow (60)
++            if level <= 60:
++                return "(%s)" % self._print(item)
++        return super().parenthesize(item, level, strict)
++
++
+     def _print_Indexed(self, expr):
+         base = expr.args[0]
+         index = expr.args[1:]

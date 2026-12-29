@@ -1,0 +1,97 @@
+diff --git a/requests/adapters.py b/requests/adapters.py
+index fe22ff45..a9cf9335 100644
+--- a/requests/adapters.py
++++ b/requests/adapters.py
+@@ -311,8 +311,8 @@ class HTTPAdapter(BaseAdapter):
+             conn = proxy_manager.connection_from_url(url)
+         else:
+             # Only scheme should be lower case
+-            parsed = urlparse(url)
+-            url = parsed.geturl()
++            parsed = parse_url(url)
++            url = parsed.url
+             conn = self.poolmanager.connection_from_url(url)
+ 
+         return conn
+@@ -342,12 +342,12 @@ class HTTPAdapter(BaseAdapter):
+         :rtype: str
+         """
+         proxy = select_proxy(request.url, proxies)
+-        scheme = urlparse(request.url).scheme
++        scheme = parse_url(request.url).scheme
+ 
+         is_proxied_http_request = (proxy and scheme != 'https')
+         using_socks_proxy = False
+         if proxy:
+-            proxy_scheme = urlparse(proxy).scheme.lower()
++            proxy_scheme = parse_url(proxy).scheme.lower()
+             using_socks_proxy = proxy_scheme.startswith('socks')
+ 
+         url = request.path_url
+diff --git a/requests/utils.py b/requests/utils.py
+index 1c2ae4e0..b274a6b5 100644
+--- a/requests/utils.py
++++ b/requests/utils.py
+@@ -988,14 +988,24 @@ def get_auth_from_url(url):
+ 
+     :rtype: (str,str)
+     """
+-    parsed = urlparse(url)
++    parsed = parse_url(url)
+ 
+-    try:
+-        auth = (unquote(parsed.username), unquote(parsed.password))
+-    except (AttributeError, TypeError):
+-        auth = ('', '')
++    if not parsed.auth:
++        return ('', '')
+ 
+-    return auth
++    # Split at the first colon
++    parts = parsed.auth.split(':', 1)
++    if len(parts) != 2:
++        username = parts[0]
++        password = ''
++    else:
++        username, password = parts
++
++    # Percent-decode each component
++    username = unquote(username)
++    password = unquote(password)
++
++    return (username, password)
+ 
+ 
+ # Moved outside of function to avoid recompile every call
+@@ -1030,16 +1040,24 @@ def urldefragauth(url):
+ 
+     :rtype: str
+     """
+-    scheme, netloc, path, params, query, fragment = urlparse(url)
+-
+-    # see func:`prepend_scheme_if_needed`
++    parsed = parse_url(url)
++    scheme, auth, host, port, path, query, fragment = parsed
++    
++    # Maintain swapping for backwards compatibility
++    netloc = parsed.netloc
+     if not netloc:
+         netloc, path = path, netloc
+-
++    
++    # Remove authentication from netloc (netloc already excludes auth, but after swapping we might have auth)
+     netloc = netloc.rsplit('@', 1)[-1]
+-
+-    return urlunparse((scheme, netloc, path, params, query, ''))
+-
++    
++    # fragment is ignored
++    scheme = scheme or ''
++    netloc = netloc or ''
++    path = path or ''
++    query = query or ''
++    
++    return urlunparse((scheme, netloc, path, '', query, ''))
+ 
+ def rewind_body(prepared_request):
+     """Move file pointer back to its recorded starting position

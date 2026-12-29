@@ -1,0 +1,36 @@
+diff --git a/xarray/core/computation.py b/xarray/core/computation.py
+index 9fe93c88..82d7366f 100644
+--- a/xarray/core/computation.py
++++ b/xarray/core/computation.py
+@@ -1727,7 +1727,7 @@ def dot(*arrays, dims=None, **kwargs):
+     return result.transpose(*all_dims, missing_dims="ignore")
+ 
+ 
+-def where(cond, x, y):
++def where(cond, x, y, keep_attrs="no_conflicts"):
+     """Return elements from `x` or `y` depending on `cond`.
+ 
+     Performs xarray-like broadcasting across input arguments.
+@@ -1743,6 +1743,14 @@ def where(cond, x, y):
+         values to choose from where `cond` is True
+     y : scalar, array, Variable, DataArray or Dataset
+         values to choose from where `cond` is False
++    keep_attrs : bool or str, optional
++        Whether to copy attributes from the input arguments to the output.
++        If "no_conflicts" (default), attributes are merged from all DataArray
++        inputs, raising an error if there are conflicting values. If "override",
++        attributes from the first DataArray are used. If "drop", attributes are
++        dropped. If "drop_conflicts", attributes are merged from all DataArray
++        inputs, dropping any conflicting keys.
++        If True, equivalent to "override". If False, equivalent to "drop".
+ 
+     Returns
+     -------
+@@ -1814,6 +1822,7 @@ def where(cond, x, y):
+         cond,
+         x,
+         y,
++        keep_attrs=keep_attrs,
+         join="exact",
+         dataset_join="exact",
+         dask="allowed",

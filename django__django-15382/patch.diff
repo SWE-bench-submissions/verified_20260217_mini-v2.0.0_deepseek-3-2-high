@@ -1,0 +1,13 @@
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+index e3fdea6f3a..ea25946e08 100644
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -282,6 +282,8 @@ class Query(BaseExpression):
+             raise ValueError("Need either using or connection")
+         if using:
+             connection = connections[using]
++        if elide_empty and self.subquery:
++            elide_empty = False
+         return connection.ops.compiler(self.compiler)(self, connection, using, elide_empty)
+ 
+     def get_meta(self):

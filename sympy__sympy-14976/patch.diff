@@ -1,0 +1,49 @@
+diff --git a/sympy/printing/pycode.py b/sympy/printing/pycode.py
+index d06901425..d25e500a0 100644
+--- a/sympy/printing/pycode.py
++++ b/sympy/printing/pycode.py
+@@ -305,9 +305,30 @@ def pycode(expr, **settings):
+ _in_mpmath = [(k, v) for k, v in _known_functions_math.items() if k not in _not_in_mpmath]
+ _known_functions_mpmath = dict(_in_mpmath, **{
+     'sign': 'sign',
++    'RisingFactorial': 'rf',
++    'FallingFactorial': 'ff',
++    'Abs': 'fabs',
++    'elliptic_k': 'ellipk',
++    'elliptic_f': 'ellipf',
++    'elliptic_e': 'ellipe',
++    'elliptic_pi': 'ellippi',
++    'chebyshevt': 'chebyt',
++    'chebyshevu': 'chebyu',
++    'LambertW': 'lambertw',
++    'conjugate': 'conj',
++    'dirichlet_eta': 'altzeta',
++    'Ei': 'ei',
++    'Shi': 'shi',
++    'Chi': 'chi',
++    'Si': 'si',
++    'Ci': 'ci',
++    'ln': 'log',
+ })
+ _known_constants_mpmath = {
+-    'Pi': 'pi'
++    'E': 'e',
++    'I': 'j',
++    'Pi': 'pi',
++    'oo': 'inf',
+ }
+ 
+ 
+@@ -332,6 +353,12 @@ def _print_Float(self, e):
+         return '{func}({args})'.format(func=self._module_format('mpmath.mpf'), args=args)
+ 
+ 
++    def _print_Rational(self, e):
++        """Convert Rational to mpmath.mpf string."""
++        if e.q == 1:
++            return str(e.p)
++        return "{func}({arg!r})".format(func=self._module_format("mpmath.mpf"), arg=str(e))
++
+     def _print_uppergamma(self, e):
+         return "{0}({1}, {2}, {3})".format(
+             self._module_format('mpmath.gammainc'),

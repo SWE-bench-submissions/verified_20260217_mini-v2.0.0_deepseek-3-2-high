@@ -1,0 +1,69 @@
+diff --git a/django/urls/resolvers.py b/django/urls/resolvers.py
+index 9b00e24509..c5d1391df8 100644
+--- a/django/urls/resolvers.py
++++ b/django/urls/resolvers.py
+@@ -45,12 +45,46 @@ class ResolverMatch:
+         self.namespaces = [x for x in namespaces if x] if namespaces else []
+         self.namespace = ':'.join(self.namespaces)
+ 
+-        if not hasattr(func, '__name__'):
++        # Handle functools.partial objects, including nested partials.
++        # Accumulate bound arguments for representation.
++        partial_args = []
++        partial_keywords = {}
++        maybe_partial = func
++        while isinstance(maybe_partial, functools.partial):
++            # Prepend positional arguments (since they are applied left-to-right)
++            partial_args = list(maybe_partial.args) + partial_args
++            # Keyword arguments: later partials override earlier ones
++            partial_keywords.update(maybe_partial.keywords)
++            maybe_partial = maybe_partial.func
++        
++        if maybe_partial is not func:
++            # We unwrapped at least one partial
++            # Build representation including bound arguments
++            def _callable_path(obj):
++                """Return a string representation of a callable for debugging."""
++                if hasattr(obj, '__name__'):
++                    return obj.__module__ + '.' + obj.__name__
++                else:
++                    return obj.__class__.__module__ + '.' + obj.__class__.__name__
++            callable_path = _callable_path(maybe_partial)
++            args_repr = ', '.join(repr(arg) for arg in partial_args)
++            kwargs_repr = ', '.join(f'{k}={repr(v)}' for k, v in partial_keywords.items())
++            combined = ', '.join(filter(None, [args_repr, kwargs_repr]))
++            if combined:
++                combined = ', ' + combined
++            self._func_repr = f'functools.partial({callable_path}{combined})'
++            # For _func_path, use underlying function (for view_name)
++            func_for_path = maybe_partial
++        else:
++            self._func_repr = None
++            func_for_path = func
++
++        if not hasattr(func_for_path, '__name__'):
+             # A class-based view
+-            self._func_path = func.__class__.__module__ + '.' + func.__class__.__name__
++            self._func_path = func_for_path.__class__.__module__ + '.' + func_for_path.__class__.__name__
+         else:
+             # A function-based view
+-            self._func_path = func.__module__ + '.' + func.__name__
++            self._func_path = func_for_path.__module__ + '.' + func_for_path.__name__
+ 
+         view_path = url_name or self._func_path
+         self.view_name = ':'.join(self.namespaces + [view_path])
+@@ -59,12 +93,11 @@ class ResolverMatch:
+         return (self.func, self.args, self.kwargs)[index]
+ 
+     def __repr__(self):
++        func_repr = self._func_repr if self._func_repr is not None else self._func_path
+         return "ResolverMatch(func=%s, args=%s, kwargs=%s, url_name=%s, app_names=%s, namespaces=%s, route=%s)" % (
+-            self._func_path, self.args, self.kwargs, self.url_name,
++            func_repr, self.args, self.kwargs, self.url_name,
+             self.app_names, self.namespaces, self.route,
+         )
+-
+-
+ def get_resolver(urlconf=None):
+     if urlconf is None:
+         urlconf = settings.ROOT_URLCONF

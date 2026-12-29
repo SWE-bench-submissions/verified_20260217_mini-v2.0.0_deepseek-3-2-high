@@ -1,0 +1,99 @@
+diff --git a/pylint/pyreverse/inspector.py b/pylint/pyreverse/inspector.py
+index 8fa12202..cfa5a40e 100644
+--- a/pylint/pyreverse/inspector.py
++++ b/pylint/pyreverse/inspector.py
+@@ -181,6 +181,7 @@ class Linker(IdGeneratorMixIn, utils.LocalsVisitor):
+         if hasattr(node, "locals_type"):
+             return
+         node.locals_type = collections.defaultdict(list)
++        self._add_annotation_types(node)
+         if self.tag:
+             node.uid = self.generate_id()
+ 
+@@ -223,8 +224,7 @@ class Linker(IdGeneratorMixIn, utils.LocalsVisitor):
+         except astroid.InferenceError:
+             pass
+ 
+-    @staticmethod
+-    def handle_assignattr_type(node, parent):
++    def handle_assignattr_type(self, node, parent):
+         """handle an astroid.assignattr node
+ 
+         handle instance_attrs_type
+@@ -235,7 +235,6 @@ class Linker(IdGeneratorMixIn, utils.LocalsVisitor):
+             parent.instance_attrs_type[node.attrname] = list(current | values)
+         except astroid.InferenceError:
+             pass
+-
+     def visit_import(self, node):
+         """visit an astroid.Import node
+ 
+@@ -294,6 +293,68 @@ class Linker(IdGeneratorMixIn, utils.LocalsVisitor):
+                 mod_paths.append(mod_path)
+ 
+ 
++    def _add_annotation_types(self, node):
++        """Add type annotations from function arguments to locals_type."""
++        args = node.args
++        # Process positional arguments
++        if args.annotations is not None and args.args is not None:
++            if len(args.args) != len(args.annotations):
++                # mismatched lengths, ignore annotations
++                pass
++            else:
++                for arg, annotation in zip(args.args, args.annotations):
++                    if annotation is not None:
++                        try:
++                            inferred = next(annotation.infer())
++                            node.locals_type[arg.name].append(inferred)
++                            # If this parameter is assigned to an instance attribute, propagate
++                            self._propagate_param_annotation(node, arg.name, inferred)
++                        except astroid.InferenceError:
++                            pass
++        # Process keyword-only arguments
++        if args.kwonlyargs_annotations is not None and args.kwonlyargs is not None:
++            if len(args.kwonlyargs) == len(args.kwonlyargs_annotations):
++                for arg, annotation in zip(args.kwonlyargs, args.kwonlyargs_annotations):
++                    if annotation is not None:
++                        try:
++                            inferred = next(annotation.infer())
++                            node.locals_type[arg.name].append(inferred)
++                            self._propagate_param_annotation(node, arg.name, inferred)
++                        except astroid.InferenceError:
++                            pass
++        # Process positional-only arguments
++        if args.posonlyargs_annotations is not None and args.posonlyargs is not None:
++            if len(args.posonlyargs) == len(args.posonlyargs_annotations):
++                for arg, annotation in zip(args.posonlyargs, args.posonlyargs_annotations):
++                    if annotation is not None:
++                        try:
++                            inferred = next(annotation.infer())
++                            node.locals_type[arg.name].append(inferred)
++                            self._propagate_param_annotation(node, arg.name, inferred)
++                        except astroid.InferenceError:
++                            pass
++
++    def _propagate_param_annotation(self, func_node, param_name, inferred_type):
++        """Propagate parameter annotation type to instance attributes."""
++        # Find enclosing class
++        cls = func_node.parent
++        if not isinstance(cls, astroid.ClassDef):
++            return
++        # Ensure class has instance_attrs_type
++        if not hasattr(cls, "instance_attrs_type"):
++            return
++        # Look for assignments self.<param_name> = <param_name> in function body
++        for stmt in func_node.body:
++            if isinstance(stmt, astroid.Assign):
++                for target in stmt.targets:
++                    if isinstance(target, astroid.AssignAttr):
++                        # Check if target.attrname == param_name
++                        if target.attrname == param_name:
++                            # Check if the assigned value is a Name with same param_name
++                            if isinstance(stmt.value, astroid.Name) and stmt.value.name == param_name:
++                                # Add inferred_type to class's instance_attrs_type
++                                if inferred_type not in cls.instance_attrs_type[param_name]:
++                                    cls.instance_attrs_type[param_name].append(inferred_type)
+ class Project:
+     """a project handle a set of modules / packages"""
+ 

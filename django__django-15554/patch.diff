@@ -1,0 +1,47 @@
+diff --git a/django/db/models/sql/datastructures.py b/django/db/models/sql/datastructures.py
+index 1edf040e82..d1b303206a 100644
+--- a/django/db/models/sql/datastructures.py
++++ b/django/db/models/sql/datastructures.py
+@@ -162,8 +162,12 @@ class Join:
+         return hash(self.identity)
+ 
+     def equals(self, other):
+-        # Ignore filtered_relation in equality check.
+-        return self.identity[:-1] == other.identity[:-1]
++        # Compare filtered_relation only when both have filtered_relation.
++        if self.filtered_relation is not None and other.filtered_relation is not None:
++            return self.identity == other.identity
++        else:
++            # Ignore filtered_relation in equality check.
++            return self.identity[:-1] == other.identity[:-1]
+ 
+     def demote(self):
+         new = self.relabeled_clone({})
+diff --git a/django/db/models/sql/query.py b/django/db/models/sql/query.py
+index 54f3258eac..2a5c20b94d 100644
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -805,8 +805,13 @@ class Query(BaseExpression):
+ 
+         # Create a new alias for this table.
+         if alias_list:
+-            alias = "%s%d" % (self.alias_prefix, len(self.alias_map) + 1)
+-            alias_list.append(alias)
++            # If filtered_relation provides an alias not already used, use it.
++            if filtered_relation is not None and filtered_relation.alias not in self.alias_map:
++                alias = filtered_relation.alias
++                alias_list.append(alias)
++            else:
++                alias = "%s%d" % (self.alias_prefix, len(self.alias_map) + 1)
++                alias_list.append(alias)
+         else:
+             # The first occurrence of a table uses the table name directly.
+             alias = (
+@@ -815,7 +820,6 @@ class Query(BaseExpression):
+             self.table_map[table_name] = [alias]
+         self.alias_refcount[alias] = 1
+         return alias, True
+-
+     def ref_alias(self, alias):
+         """Increases the reference count for this alias."""
+         self.alias_refcount[alias] += 1

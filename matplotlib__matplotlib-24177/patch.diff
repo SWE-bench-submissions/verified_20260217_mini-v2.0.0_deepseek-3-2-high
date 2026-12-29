@@ -1,0 +1,16 @@
+diff --git a/lib/matplotlib/axes/_axes.py b/lib/matplotlib/axes/_axes.py
+index 2412f815cd..a1957ee796 100644
+--- a/lib/matplotlib/axes/_axes.py
++++ b/lib/matplotlib/axes/_axes.py
+@@ -6886,9 +6886,9 @@ such objects
+             for patch_list in patches:
+                 for patch in patch_list:
+                     if orientation == 'vertical':
+-                        patch.sticky_edges.y.append(0)
++                        patch.sticky_edges.y.append(patch.get_path().vertices[:, 1].min())
+                     elif orientation == 'horizontal':
+-                        patch.sticky_edges.x.append(0)
++                        patch.sticky_edges.x.append(patch.get_path().vertices[:, 0].min())
+ 
+             # we return patches, so put it back in the expected order
+             patches.reverse()

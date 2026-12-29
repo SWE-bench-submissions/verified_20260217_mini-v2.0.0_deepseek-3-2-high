@@ -1,0 +1,16 @@
+diff --git a/django/db/models/expressions.py b/django/db/models/expressions.py
+index 13918467ee..ad55507e0b 100644
+--- a/django/db/models/expressions.py
++++ b/django/db/models/expressions.py
+@@ -702,6 +702,11 @@ class Func(SQLiteNumericMixin, Expression):
+         copy.source_expressions = self.source_expressions[:]
+         copy.extra = self.extra.copy()
+         return copy
++    def get_group_by_cols(self, alias=None):
++        # Zero-argument functions should not be added to GROUP BY.
++        if not self.source_expressions:
++            return []
++        return super().get_group_by_cols(alias)
+ 
+ 
+ class Value(Expression):

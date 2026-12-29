@@ -1,0 +1,30 @@
+diff --git a/sympy/utilities/lambdify.py b/sympy/utilities/lambdify.py
+index da67263b19..c21ba6b204 100644
+--- a/sympy/utilities/lambdify.py
++++ b/sympy/utilities/lambdify.py
+@@ -957,17 +957,22 @@ def _recursive_to_string(doprint, arg):
+     elif iterable(arg):
+         if isinstance(arg, list):
+             left, right = "[]"
++            return left + ', '.join(_recursive_to_string(doprint, e) for e in arg) + right
+         elif isinstance(arg, tuple):
+-            left, right = "()"
++            if len(arg) == 0:
++                return "()"
++            elif len(arg) == 1:
++                return "(" + _recursive_to_string(doprint, arg[0]) + ",)"
++            else:
++                left, right = "()"
++                return left + ', '.join(_recursive_to_string(doprint, e) for e in arg) + right
+         else:
+             raise NotImplementedError("unhandled type: %s, %s" % (type(arg), arg))
+-        return left +', '.join(_recursive_to_string(doprint, e) for e in arg) + right
+     elif isinstance(arg, str):
+         return arg
+     else:
+         return doprint(arg)
+ 
+-
+ def lambdastr(args, expr, printer=None, dummify=None):
+     """
+     Returns a string that can be evaluated to a lambda function.

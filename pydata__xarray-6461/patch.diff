@@ -1,0 +1,44 @@
+diff --git a/xarray/core/computation.py b/xarray/core/computation.py
+index 7676d8e5..a82e7774 100644
+--- a/xarray/core/computation.py
++++ b/xarray/core/computation.py
+@@ -1829,7 +1829,38 @@ def where(cond, x, y, keep_attrs=None):
+     if keep_attrs is True:
+         # keep the attributes of x, the second parameter, by default to
+         # be consistent with the `where` method of `DataArray` and `Dataset`
+-        keep_attrs = lambda attrs, context: attrs[1]
++        from .dataarray import DataArray
++        from .variable import Variable
++        from .utils import is_dict_like
++        args = (cond, x, y)
++        # Replicate apply_ufunc branch logic (excluding GroupBy)
++        if any(is_dict_like(a) for a in args):
++            # dataset branch
++            filtered = [arg for arg in args if is_dict_like(arg)]
++        elif any(isinstance(a, DataArray) for a in args):
++            # dataarray branch
++            filtered = [arg for arg in args if isinstance(arg, DataArray)]
++        elif any(isinstance(a, Variable) for a in args):
++            # variable branch
++            filtered = [arg for arg in args if isinstance(arg, Variable)]
++        else:
++            # no labeled inputs, no attrs
++            keep_attrs = "drop"
++            filtered = []
++        if filtered:
++            # Find position of x (second argument) in filtered list using identity
++            x_pos = None
++            for i, arg in enumerate(filtered):
++                if arg is x:
++                    x_pos = i
++                    break
++            if x_pos is None:
++                # x is not in filtered (e.g., x is scalar but filtered contains cond)
++                keep_attrs = "drop"
++            else:
++                keep_attrs = lambda attrs, context: attrs[x_pos]
++        else:
++            keep_attrs = "drop"
+ 
+     # alignment for three arguments is complicated, so don't support it yet
+     return apply_ufunc(

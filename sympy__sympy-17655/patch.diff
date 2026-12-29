@@ -1,0 +1,55 @@
+diff --git a/sympy/geometry/point.py b/sympy/geometry/point.py
+index 7c978c47be..7e596784e4 100644
+--- a/sympy/geometry/point.py
++++ b/sympy/geometry/point.py
+@@ -22,6 +22,7 @@
+ import warnings
+ 
+ from sympy.core import S, sympify, Expr
++from sympy.core.mul import Mul
+ from sympy.core.compatibility import is_sequence
+ from sympy.core.containers import Tuple
+ from sympy.simplify import nsimplify, simplify
+@@ -213,14 +214,32 @@ def __add__(self, other):
+         sympy.geometry.point.Point.translate
+ 
+         """
++        from sympy.core.mul import Mul
+         try:
+             s, o = Point._normalize_dimension(self, Point(other, evaluate=False))
+         except TypeError:
+-            raise GeometryError("Don't know how to add {} and a Point object".format(other))
++            # other might be a multiplication of a scalar with a Point
++            if isinstance(other, Mul):
++                # Find Point factor
++                point_factors = [arg for arg in other.args if isinstance(arg, Point)]
++                if len(point_factors) == 1:
++                    point_factor = point_factors[0]
++                    # scalar factor is the product of remaining args
++                    scalar = 1
++                    for arg in other.args:
++                        if not isinstance(arg, Point):
++                            scalar *= arg
++                    # Multiply point by scalar (this will produce a Point)
++                    scaled_point = point_factor * scalar
++                    # Now add scaled_point to self
++                    s, o = Point._normalize_dimension(self, scaled_point)
++                else:
++                    raise GeometryError("Don't know how to add {} and a Point object".format(other))
++            else:
++                raise GeometryError("Don't know how to add {} and a Point object".format(other))
+ 
+         coords = [simplify(a + b) for a, b in zip(s, o)]
+         return Point(coords, evaluate=False)
+-
+     def __contains__(self, item):
+         return item in self.args
+ 
+@@ -278,6 +297,7 @@ def __mul__(self, factor):
+         coords = [simplify(x*factor) for x in self.args]
+         return Point(coords, evaluate=False)
+ 
++    __rmul__ = __mul__
+     def __neg__(self):
+         """Negate the point."""
+         coords = [-x for x in self.args]

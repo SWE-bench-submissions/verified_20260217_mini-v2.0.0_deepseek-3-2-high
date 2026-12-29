@@ -1,0 +1,61 @@
+diff --git a/django/utils/autoreload.py b/django/utils/autoreload.py
+index b8efb9f881..e638c84402 100644
+--- a/django/utils/autoreload.py
++++ b/django/utils/autoreload.py
+@@ -216,16 +216,40 @@ def get_child_arguments():
+     executable is reported to not have the .exe extension which can cause bugs
+     on reloading.
+     """
+-    import django.__main__
+-    django_main_path = Path(django.__main__.__file__)
++    args = [sys.executable] + ['-W%s' % o for o in sys.warnoptions]
++    main_module = sys.modules['__main__']
++    spec = getattr(main_module, '__spec__', None)
++    if spec is not None:
++        if spec.parent:
++            # Started with -m spec.parent (package)
++            args += ['-m', spec.parent]
++            args += sys.argv[1:]
++            return args
++        elif spec.name != '__main__':
++            # Started with -m spec.name (module)
++            args += ['-m', spec.name]
++            args += sys.argv[1:]
++            return args
++        # spec.name == '__main__' and spec.parent empty: started with directory/zipfile
++        # fall through to script handling
++
++    # Not started with -m, treat as script
+     py_script = Path(sys.argv[0])
+ 
+-    args = [sys.executable] + ['-W%s' % o for o in sys.warnoptions]
+-    if py_script == django_main_path:
+-        # The server was started with `python -m django runserver`.
+-        args += ['-m', 'django']
+-        args += sys.argv[1:]
+-    elif not py_script.exists():
++    # Check for django main path for backwards compatibility
++    try:
++        import django.__main__
++        django_main_path = Path(django.__main__.__file__)
++        if py_script == django_main_path:
++            # The server was started with `python -m django runserver`.
++            args += ['-m', 'django']
++            args += sys.argv[1:]
++            return args
++    except (ImportError, AttributeError):
++        # django.__main__ may not exist or __file__ may be missing
++        pass
++
++    if not py_script.exists():
+         # sys.argv[0] may not exist for several reasons on Windows.
+         # It may exist with a .exe extension or have a -script.py suffix.
+         exe_entrypoint = py_script.with_suffix('.exe')
+@@ -245,7 +269,6 @@ def get_child_arguments():
+         args += sys.argv
+     return args
+ 
+-
+ def trigger_reload(filename):
+     logger.info('%s changed, reloading.', filename)
+     sys.exit(3)

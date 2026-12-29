@@ -1,0 +1,57 @@
+diff --git a/lib/matplotlib/axes/_base.py b/lib/matplotlib/axes/_base.py
+index 802fd3c997..6c6710aeb9 100644
+--- a/lib/matplotlib/axes/_base.py
++++ b/lib/matplotlib/axes/_base.py
+@@ -1224,6 +1224,38 @@ class _AxesBase(martist.Artist):
+         if mpl.rcParams['ytick.minor.visible']:
+             self.yaxis.set_minor_locator(mticker.AutoMinorLocator())
+ 
++
++        # restore default tick parameters
++        rcParams = mpl.rcParams
++        self.tick_params(
++            top=rcParams["xtick.top"] and rcParams["xtick.minor.top"],
++            bottom=rcParams["xtick.bottom"] and rcParams["xtick.minor.bottom"],
++            labeltop=(rcParams["xtick.labeltop"] and
++                      rcParams["xtick.minor.top"]),
++            labelbottom=(rcParams["xtick.labelbottom"] and
++                         rcParams["xtick.minor.bottom"]),
++            left=rcParams["ytick.left"] and rcParams["ytick.minor.left"],
++            right=rcParams["ytick.right"] and rcParams["ytick.minor.right"],
++            labelleft=(rcParams["ytick.labelleft"] and
++                       rcParams["ytick.minor.left"]),
++            labelright=(rcParams["ytick.labelright"] and
++                        rcParams["ytick.minor.right"]),
++            which="minor")
++        self.tick_params(
++            top=rcParams["xtick.top"] and rcParams["xtick.major.top"],
++            bottom=rcParams["xtick.bottom"] and rcParams["xtick.major.bottom"],
++            labeltop=(rcParams["xtick.labeltop"] and
++                      rcParams["xtick.major.top"]),
++            labelbottom=(rcParams["xtick.labelbottom"] and
++                         rcParams["xtick.major.bottom"]),
++            left=rcParams["ytick.left"] and rcParams["ytick.major.left"],
++            right=rcParams["ytick.right"] and rcParams["ytick.major.right"],
++            labelleft=(rcParams["ytick.labelleft"] and
++                       rcParams["ytick.major.left"]),
++            labelright=(rcParams["ytick.labelright"] and
++                        rcParams["ytick.major.right"]),
++            which="major")
++
+         if self._sharex is None:
+             self._autoscaleXon = True
+         if self._sharey is None:
+@@ -1309,8 +1341,12 @@ class _AxesBase(martist.Artist):
+             self.yaxis.set_visible(yaxis_visible)
+             self.patch.set_visible(patch_visible)
+ 
+-        self.stale = True
++        # Restore tick label visibility for shared subplots
++        if hasattr(self, "label_outer") and getattr(self, "_subplotspec", None) is not None:
++            if self in self._shared_axes["x"] or self in self._shared_axes["y"]:
++                self.label_outer()
+ 
++        self.stale = True
+     class ArtistList(MutableSequence):
+         """
+         A sublist of Axes children based on their type.

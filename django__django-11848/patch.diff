@@ -1,0 +1,28 @@
+diff --git a/django/utils/http.py b/django/utils/http.py
+index 572cfb4347..a0c8430549 100644
+--- a/django/utils/http.py
++++ b/django/utils/http.py
+@@ -174,8 +174,21 @@ def parse_http_date(date):
+     else:
+         raise ValueError("%r is not in a valid HTTP date format" % date)
+     try:
+-        year = int(m.group('year'))
+-        if year < 100:
++        year_str = m.group('year')
++        year = int(year_str)
++        if len(year_str) == 2:  # RFC850 two-digit year
++            # RFC7231: interpret two-digit year relative to current year
++            current_year = datetime.datetime.utcnow().year
++            # Compute candidate year in current century
++            century_base = current_year - (current_year % 100)
++            candidate = century_base + year
++            # If candidate is more than 50 years in the future, use previous century
++            if candidate > current_year + 50:
++                candidate -= 100
++            year = candidate
++        elif year < 100:
++            # For backward compatibility: four-digit year less than 100
++            # (should not happen per RFC but we keep existing behavior)
+             if year < 70:
+                 year += 2000
+             else:
